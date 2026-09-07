@@ -20,7 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="runner.css?v=campaign17">
+  <link rel="stylesheet" href="runner.css?v=campaign18">
+  <link rel="stylesheet" href="runner-refresh.css?v=1.0">
   <link rel="stylesheet" href="play-timer.css">
   <script src="profile-manager.js"></script>
   <script src="play-timer.js"></script>
@@ -63,7 +64,10 @@
       </div>
       <div class="header-right">
         <div class="level-badge" id="levelBadge">LVL 1</div>
-        <button id="fullscreenBtn" class="hub-btn" style="margin-left: 14px;">&#x26F6; Fullscreen</button>
+        <button id="controlsBtn" class="tool-btn" title="Controls" aria-label="Controls"><i data-lucide="gamepad-2"></i></button>
+        <button id="pauseBtn" class="tool-btn" title="Pause (Esc)" aria-label="Pause" disabled><i data-lucide="pause"></i></button>
+        <button id="runnerTimerBtn" class="tool-btn" title="Family play timer" aria-label="Family play timer"><i data-lucide="timer"></i></button>
+        <button id="fullscreenBtn" class="tool-btn" title="Fullscreen (F)" aria-label="Fullscreen"><i data-lucide="maximize"></i></button>
       </div>
     </header>
 
@@ -72,93 +76,33 @@
       <canvas id="runnerCanvas" width="1200" height="600"></canvas>
 
       <div id="gameSetup" class="wr-overlay">
-        <div class="wr-modal">
-          <div class="modal-icon">🏃</div>
-          <h2>Harvest Dash</h2>
-          <p>Run, jump, and stomp enemies through a 15-level farm adventure. Hit the <strong>correct answer block</strong> from below to open gates, keep the harvest moving, and unlock review bosses.</p>
-          
-          <div class="modal-columns">
-            <div class="modal-col">
-              <div class="mission-callout">
-                <span>Main Mission</span>
-                <strong>Finish the harvest by clearing every field.</strong>
+        <div class="wr-modal setup-menu">
+          <div class="setup-heading"><i data-lucide="sprout"></i><h2>Harvest Dash</h2></div>
+          <section class="farm-selection" aria-labelledby="farmMapTitle">
+            <div class="panel-head"><span id="farmMapTitle">Farm Map</span><strong id="mapProgressText">0/15 fields cleared</strong></div>
+            <div class="campaign-map" id="campaignMap" aria-label="Choose a field"></div>
+            <div class="selected-field" aria-live="polite"><span id="selectedFieldNumber">FIELD 01</span><strong id="selectedFieldName">Farmhouse Fields</strong></div>
+          </section>
+          <div class="setup-options">
+            <fieldset class="difficulty-row">
+              <legend class="diff-label">Academic Level</legend>
+              <div class="diff-options">
+                <label class="diff-opt"><input type="radio" name="diff" value="Easy"><span>Easy</span></label>
+                <label class="diff-opt selected"><input type="radio" name="diff" value="Medium" checked><span>Medium</span></label>
+                <label class="diff-opt"><input type="radio" name="diff" value="Hard"><span>Hard</span></label>
               </div>
-              <div class="campaign-map-panel">
-                <div class="panel-head">
-                  <span>Farm Map</span>
-                  <strong id="mapProgressText">0/15 fields cleared</strong>
-                </div>
-                <div class="campaign-map" id="campaignMap"></div>
+              <span class="academic-detail" id="academicDetail">Multiplication, grammar &amp; mixed subjects</span>
+            </fieldset>
+            <fieldset class="mode-row">
+              <legend class="diff-label">Players</legend>
+              <div class="diff-options">
+                <label class="diff-opt selected"><input type="radio" name="mode" value="1" checked><span>1 Player</span></label>
+                <label class="diff-opt mobile-hide"><input type="radio" name="mode" value="2"><span>2 Players</span></label>
               </div>
-              <div class="wardrobe-panel">
-                <div class="panel-head">
-                  <span>Unlockable Looks</span>
-                  <strong id="wardrobeProgressText">Clear fields to unlock outfits</strong>
-                </div>
-                <div class="wardrobe-grid" id="wardrobeGrid"></div>
-              </div>
-            </div>
-
-            <div class="modal-col">
-              <div class="controls-grid">
-                <div class="ctrl-card p1-card">
-                  <div class="ctrl-title">Player 1</div>
-                  <div class="ctrl-keys">
-                    <span class="key">↑</span> Jump / Climb<br>
-                    <span class="key">↓</span> Drop<br>
-                    <span class="key">←</span><span class="key">→</span> Move
-                  </div>
-                </div>
-                <div class="ctrl-card p2-card">
-                  <div class="ctrl-title">Player 2</div>
-                  <div class="ctrl-keys">
-                    <span class="key">W</span> Jump / Climb<br>
-                    <span class="key">S</span> Drop<br>
-                    <span class="key">A</span><span class="key">D</span> Move
-                  </div>
-                </div>
-              </div>
-
-              <div class="difficulty-row">
-                <label class="diff-label">Academic Track</label>
-                <div class="diff-options track-options">
-                  <label class="diff-opt selected"><input type="radio" name="track" value="Mixed" checked> <span>Mixed</span><small>All subjects</small></label>
-                  <label class="diff-opt"><input type="radio" name="track" value="Math"> <span>Math</span><small>Numbers</small></label>
-                  <label class="diff-opt"><input type="radio" name="track" value="Language"> <span>Language</span><small>Words</small></label>
-                  <label class="diff-opt"><input type="radio" name="track" value="Science"> <span>Science</span><small>Nature</small></label>
-                  <label class="diff-opt"><input type="radio" name="track" value="World"> <span>World</span><small>Maps</small></label>
-                </div>
-              </div>
-
-              <div class="difficulty-row">
-                <label class="diff-label">Academic Level</label>
-                <div class="diff-options">
-                  <label class="diff-opt"><input type="radio" name="diff" value="Easy"> <span>Easy</span><small>Addition &amp; Spelling</small></label>
-                  <label class="diff-opt selected"><input type="radio" name="diff" value="Medium" checked> <span>Medium</span><small>Multiplication &amp; Grammar</small></label>
-                  <label class="diff-opt"><input type="radio" name="diff" value="Hard"> <span>Hard</span><small>Algebra &amp; Vocabulary</small></label>
-                </div>
-              </div>
-
-              <div class="difficulty-row">
-                <label class="diff-label">Gameplay Difficulty</label>
-                <div class="diff-options">
-                  <label class="diff-opt"><input type="radio" name="gameplay" value="Explorer"> <span>Explorer</span><small>Forgiving</small></label>
-                  <label class="diff-opt selected"><input type="radio" name="gameplay" value="Adventure" checked> <span>Adventure</span><small>Balanced</small></label>
-                  <label class="diff-opt"><input type="radio" name="gameplay" value="Master"> <span>Master</span><small>Sharper hazards</small></label>
-                </div>
-              </div>
-
-              <div class="mode-row">
-                <label class="diff-label">Players</label>
-                <div class="diff-options">
-                  <label class="diff-opt selected"><input type="radio" name="mode" value="1" checked> <span>1 Player</span><small>Solo run</small></label>
-                  <label class="diff-opt mobile-hide"><input type="radio" name="mode" value="2"> <span>2 Players</span><small>Co-op local</small></label>
-                </div>
-              </div>
-            </div>
+            </fieldset>
           </div>
-
-          <button id="startMissionBtn" class="start-btn">▶ Start Harvest</button>
+          <button id="startMissionBtn" class="start-btn"><i data-lucide="play"></i><span>Start Harvest</span></button>
+          <button id="setupControlsBtn" class="controls-link"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
       </div>
 
@@ -175,10 +119,10 @@
             </div>
             <div class="campaign-map" id="endCampaignMap"></div>
           </div>
-          <div class="unlock-message" id="unlockMessage" style="display:none"></div>
           <div class="end-stats" id="endStats"></div>
           <button id="playAgainBtn" class="start-btn" style="margin-top:24px">Next Level →</button>
           <button id="retryBtn" class="secondary-btn">↺ Retry Level</button>
+          <button id="endMapBtn" class="secondary-btn">Farm Map</button>
         </div>
       </div>
 
@@ -196,6 +140,26 @@
     </div>
   </div>
 
-  <script src="runner.js?v=campaign17"></script>
+  <dialog id="runnerPause" class="runner-dialog" aria-labelledby="pauseTitle">
+    <h2 id="pauseTitle">Harvest on hold</h2>
+    <button id="resumeBtn" class="start-btn"><i data-lucide="play"></i>Keep Going</button>
+    <button id="pauseMapBtn" class="secondary-btn"><i data-lucide="map"></i>Farm Map</button>
+  </dialog>
+  <dialog id="runnerControls" class="runner-dialog" aria-labelledby="controlsTitle">
+    <button id="closeControlsBtn" class="tool-btn dialog-close" aria-label="Close controls"><i data-lucide="x"></i></button>
+    <h2 id="controlsTitle">Ready for the fields?</h2>
+    <dl class="runner-controls keyboard-controls">
+      <div><dt>Player 1</dt><dd><kbd>&larr;</kbd><kbd>&rarr;</kbd> Move <kbd>&uarr;</kbd> Jump / climb <kbd>&darr;</kbd> Drop rope</dd></div>
+      <div class="p2-card"><dt>Player 2</dt><dd><kbd>A</kbd><kbd>D</kbd> Move <kbd>W</kbd> Jump / climb <kbd>S</kbd> Drop rope</dd></div>
+      <div><dt>Game</dt><dd><kbd>F</kbd> Fullscreen <kbd>Esc</kbd> Pause</dd></div>
+    </dl>
+    <p class="touch-controls">Hold the arrow buttons to move. Tap jump for a short hop, or hold for a higher jump. Hold jump to climb a rope; tap down to drop.</p>
+    <p>Jump into the correct answer block from below to open each gate. Cleared gates become checkpoints.</p>
+    <p>Hold jump for more height. Stomp enemies from above, and explore the upper paths for three golden harvest baskets.</p>
+    <button id="controlsReadyBtn" class="start-btn">Let's Go</button>
+  </dialog>
+  <script src="broadside-game/vendor/lucide.min.js"></script>
+  <script src="runner-art.js?v=1.0"></script>
+  <script src="runner.js?v=campaign18"></script>
 </body>
 </html>

@@ -518,7 +518,7 @@ function rr(ctx, x, y, w, h, r) {
 // ─────────────────────────────────────────────────────────────
 // Constants
 // ─────────────────────────────────────────────────────────────
-const CW = 1200;
+let CW = 1200;
 const CH = 600;
 const GRAVITY = 1600;
 const JUMP_FORCE = -780;
@@ -545,27 +545,35 @@ class WordRunner {
     this._prevKeys = {};
     const toggleFullscreen = () => {
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        document.documentElement.requestFullscreen?.().catch(() => {});
       } else {
         document.exitFullscreen().catch(() => {});
       }
     };
     window.addEventListener('keydown', e => {
+      if (e.target?.matches('input, select, textarea')) return;
+      if (document.getElementById('timer-main-overlay')?.classList.contains('active')) return;
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        this._pause();
+        return;
+      }
       if ((e.key || '').toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleFullscreen();
         return;
       }
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
       if (e.key === 'Enter' && this.state === 'end') {
         e.preventDefault();
         document.getElementById('playAgainBtn')?.click();
         return;
       }
-      this.keys[e.key] = true;
+      if (this.state !== 'playing' || this.paused || document.querySelector('dialog[open]') || document.getElementById('timer-main-overlay')?.classList.contains('active')) return;
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+      this._setKey(e.key, true);
     });
     window.addEventListener('keyup', e => {
-      this.keys[e.key] = false;
+      this._setKey(e.key, false);
     });
 
     const fullscreenBtn = document.getElementById('fullscreenBtn');
@@ -573,7 +581,9 @@ class WordRunner {
       const isFullscreen = Boolean(document.fullscreenElement);
       document.body.classList.toggle('fs-mode', isFullscreen);
       if (fullscreenBtn) {
-        fullscreenBtn.textContent = isFullscreen ? "\u2715 Exit Fullscreen" : "\u26F6 Fullscreen";
+        fullscreenBtn.innerHTML = `<i data-lucide="${isFullscreen ? 'minimize' : 'maximize'}"></i>`;
+        fullscreenBtn.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Fullscreen');
+        window.lucide?.createIcons();
       }
     };
 
@@ -587,26 +597,28 @@ class WordRunner {
         const group = inp.closest('.diff-options');
         group.querySelectorAll('.diff-opt').forEach(el => el.classList.remove('selected'));
         inp.closest('.diff-opt').classList.add('selected');
+        this._syncSetup();
       });
     });
 
     document.getElementById('startMissionBtn').addEventListener('click', () => {
       const diffEl = document.querySelector('input[name="diff"]:checked');
-      const trackEl = document.querySelector('input[name="track"]:checked');
-      const gameplayEl = document.querySelector('input[name="gameplay"]:checked');
       const modeEl = document.querySelector('input[name="mode"]:checked');
       this.currentDifficulty = diffEl ? diffEl.value : 'Medium';
-      this.currentTrack = trackEl ? trackEl.value : 'Mixed';
-      this.gameplayDifficulty = gameplayEl ? gameplayEl.value : 'Adventure';
+      this.currentTrack = 'Mixed';
+      this.gameplayDifficulty = 'Adventure';
       this.playerCount = modeEl ? parseInt(modeEl.value) : 1;
       document.getElementById('gameSetup').style.display = 'none';
       Sfx.resume();
-      this.startGame(1);
+      this.score = 0;
+      this.reviewPrompts = [];
+      this.campaignStats = this._newStats();
+      this.startGame(this.selectedLevel);
     });
 
     document.getElementById('playAgainBtn').addEventListener('click', () => {
       document.getElementById('gameEnd').style.display = 'none';
-      this.startGame((this.gameIsOver || this.currentLevel >= MAX_LEVEL) ? 1 : this.currentLevel + 1);
+      this.startGame(this.gameIsOver ? this.currentLevel : this.currentLevel >= MAX_LEVEL ? 1 : this.currentLevel + 1);
     });
 
     document.getElementById('retryBtn').addEventListener('click', () => {
@@ -614,23 +626,16 @@ class WordRunner {
       this.startGame(this.currentLevel);
     });
 
-    // Auto-scale the setup modal to fit the screen without a scrollbar
-    const setupOverlay = document.getElementById('gameSetup');
-    const setupModal = setupOverlay?.querySelector('.wr-modal');
-    if (setupOverlay && setupModal) {
-      setupModal.style.setProperty('max-height', 'none', 'important');
-      setupModal.style.setProperty('overflow', 'hidden', 'important');
-      const ro = new ResizeObserver(() => {
-        setupModal.style.zoom = 1; // Reset zoom to measure
-        const availHeight = setupOverlay.clientHeight - 40; // 20px padding top/bottom
-        const modalHeight = setupModal.scrollHeight;
-        if (modalHeight > availHeight && availHeight > 100) {
-          const scale = availHeight / modalHeight;
-          setupModal.style.zoom = scale.toFixed(3);
-        }
-      });
-      ro.observe(setupOverlay);
-    }
+    document.getElementById('pauseBtn').addEventListener('click', () => this._pause());
+    document.getElementById('runnerTimerBtn').addEventListener('click', () => document.getElementById('kid-timer-btn')?.click());
+    document.getElementById('resumeBtn').addEventListener('click', () => this._resume());
+    document.getElementById('runnerPause').addEventListener('cancel', e => { e.preventDefault(); this._resume(); });
+    for (const id of ['pauseMapBtn', 'endMapBtn']) document.getElementById(id).addEventListener('click', () => this._showFarmMap());
+    for (const id of ['controlsBtn', 'setupControlsBtn']) document.getElementById(id).addEventListener('click', () => this._showControls());
+    for (const id of ['closeControlsBtn', 'controlsReadyBtn']) document.getElementById(id).addEventListener('click', () => this._closeControls());
+    document.getElementById('runnerControls').addEventListener('cancel', e => { e.preventDefault(); this._closeControls(); });
+    window.addEventListener('blur', () => { this.keys = {}; this._pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys = {}; this._pause(); } });
 
     // ── Mobile Touch Controller ──────────────────────────────────
     // Detect touch devices and wire virtual gamepad buttons to the
@@ -653,13 +658,14 @@ class WordRunner {
       const activeTouches = {}; // buttonId → Set of touch identifiers
 
       const pressBtn = (btnId) => {
-        this.keys[MGP_MAP[btnId]] = true;
+        if (this.state !== 'playing' || this.paused) return;
+        this._setKey(MGP_MAP[btnId], true);
         const el = document.getElementById(btnId);
         if (el) el.classList.add('mgp-pressed');
       };
 
       const releaseBtn = (btnId) => {
-        this.keys[MGP_MAP[btnId]] = false;
+        this._setKey(MGP_MAP[btnId], false);
         const el = document.getElementById(btnId);
         if (el) el.classList.remove('mgp-pressed');
       };
@@ -701,7 +707,10 @@ class WordRunner {
     this.gameplayDifficulty = 'Adventure';
     this.playerCount = 1;
     this.progress = this._loadProgress();
-    this.selectedCosmeticId = this._validCosmeticId(this.progress.selectedCosmeticId || 'classic');
+    this.selectedLevel = Math.min(MAX_LEVEL, this.progress.maxLevelCleared + 1);
+    this.paused = false;
+    this.accumulator = 0;
+    this.visualTime = 0;
     this.score = 0;
     this.combo = 0;
     this.reviewPrompts = [];
@@ -715,9 +724,12 @@ class WordRunner {
     this.bgClouds = this._genClouds(12);
 
     // Init empty arrays
-    this._clearWorld();
+    this._previewField();
     this._renderProgressPanels();
-    this._renderWardrobe();
+    this._syncSetup();
+    window.lucide?.createIcons();
+    new ResizeObserver(() => this._resizeCanvas()).observe(document.getElementById('canvasContainer'));
+    this._resizeCanvas();
 
     requestAnimationFrame((ts) => this._loop(ts));
   }
@@ -728,7 +740,7 @@ class WordRunner {
       if (!raw) return { maxLevelCleared: 0, selectedCosmeticId: 'classic', clearedLevels: {} };
       const parsed = JSON.parse(raw);
       return {
-        maxLevelCleared: Math.max(0, Math.min(MAX_LEVEL, Number(parsed.maxLevelCleared) || 0)),
+        maxLevelCleared: Math.max(0, Math.min(MAX_LEVEL, Math.floor(Number(parsed.maxLevelCleared) || 0))),
         selectedCosmeticId: parsed.selectedCosmeticId || 'classic',
         clearedLevels: parsed.clearedLevels && typeof parsed.clearedLevels === 'object' ? parsed.clearedLevels : {}
       };
@@ -745,14 +757,9 @@ class WordRunner {
     }
   }
 
-  _validCosmeticId(id) {
-    const maxCleared = this.progress?.maxLevelCleared || 0;
-    const look = COSMETIC_LOOKS.find(item => item.id === id && maxCleared >= item.unlockLevel);
-    return look ? look.id : 'classic';
-  }
 
   _selectedCosmetic() {
-    return COSMETIC_LOOKS.find(item => item.id === this.selectedCosmeticId) || COSMETIC_LOOKS[0];
+    return COSMETIC_LOOKS[0];
   }
 
   _recordLevelClear(stage, timeBonus) {
@@ -767,26 +774,23 @@ class WordRunner {
       bestAccuracy: Math.max(prior.bestAccuracy || 0, accuracy),
       bestTimeBonus: Math.max(prior.bestTimeBonus || 0, timeBonus)
     };
-    const unlocked = COSMETIC_LOOKS.filter(item => item.unlockLevel > beforeMax && item.unlockLevel <= this.progress.maxLevelCleared);
-    this.selectedCosmeticId = this._validCosmeticId(this.selectedCosmeticId);
-    this.progress.selectedCosmeticId = this.selectedCosmeticId;
     this._saveProgress();
     this._renderProgressPanels();
-    this._renderWardrobe();
-    return unlocked;
   }
 
-  _mapNodeHtml(stage, maxCleared) {
+  _mapNodeHtml(stage, maxCleared, selectable = false) {
     const id = stage.id;
     const isCleared = id <= maxCleared;
     const isCurrent = id === Math.min(MAX_LEVEL, maxCleared + 1);
     const state = isCleared ? 'cleared' : isCurrent ? 'current' : 'locked';
     const icon = isCleared ? '✓' : stage.boss ? '★' : id;
+    const tag = selectable ? 'button' : 'div';
+    const selected = selectable && id === this.selectedLevel;
     return `
-      <div class="map-node ${state} ${stage.boss ? 'boss' : ''}" title="Level ${id}: ${this._escapeHtml(stage.name)}">
+      <${tag} class="map-node ${state} ${stage.boss ? 'boss' : ''} ${selected ? 'selected' : ''}" title="Field ${id}: ${this._escapeHtml(stage.name)}" ${selectable ? `type="button" data-level="${id}" aria-pressed="${selected}" aria-label="Field ${id}: ${this._escapeHtml(stage.name)}${state === 'locked' ? ', locked' : isCleared ? ', cleared' : ''}" ${state === 'locked' ? 'disabled' : ''}` : ''}>
         <span>${icon}</span>
-        <small>${id}</small>
-      </div>
+        <small>${isCleared || stage.boss ? id : ''}</small>
+      </${tag}>
     `;
   }
 
@@ -794,7 +798,14 @@ class WordRunner {
     const map = document.getElementById(targetId);
     if (!map) return;
     const maxCleared = this.progress?.maxLevelCleared || 0;
-    map.innerHTML = CAMPAIGN_LEVELS.map(stage => this._mapNodeHtml(stage, maxCleared)).join('');
+    map.innerHTML = CAMPAIGN_LEVELS.map(stage => this._mapNodeHtml(stage, maxCleared, targetId === 'campaignMap')).join('');
+    map.querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => {
+      this.selectedLevel = Number(button.dataset.level);
+      this._previewField();
+      this._renderProgressPanels();
+      this._syncSetup();
+      map.querySelector(`[data-level="${this.selectedLevel}"]`)?.focus();
+    }));
     const progress = document.getElementById(progressId);
     if (progress) {
       progress.textContent = `${maxCleared}/${MAX_LEVEL} fields cleared`;
@@ -806,39 +817,95 @@ class WordRunner {
     this._renderCampaignMap('endCampaignMap', 'endMapProgressText');
   }
 
-  _renderWardrobe() {
-    const grid = document.getElementById('wardrobeGrid');
-    if (!grid) return;
-    const maxCleared = this.progress?.maxLevelCleared || 0;
-    this.selectedCosmeticId = this._validCosmeticId(this.selectedCosmeticId);
-    grid.innerHTML = COSMETIC_LOOKS.map(look => {
-      const unlocked = maxCleared >= look.unlockLevel;
-      const selected = this.selectedCosmeticId === look.id;
-      return `
-        <button class="look-option ${selected ? 'selected' : ''}" data-look="${look.id}" ${unlocked ? '' : 'disabled'}>
-          <span class="look-swatch" style="--shirt:${look.colors.shirt};--overalls:${look.colors.overalls};--hat:${look.colors.hat}"></span>
-          <strong>${this._escapeHtml(look.name)}</strong>
-          <small>${unlocked ? (selected ? 'Equipped' : 'Unlocked') : look.note}</small>
-        </button>
-      `;
-    }).join('');
-    grid.querySelectorAll('.look-option:not([disabled])').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.selectedCosmeticId = btn.dataset.look || 'classic';
-        this.progress.selectedCosmeticId = this.selectedCosmeticId;
-        this._saveProgress();
-        this._renderWardrobe();
-      });
-    });
-    const label = document.getElementById('wardrobeProgressText');
-    if (label) {
-      const selected = this._selectedCosmetic();
-      label.textContent = `Equipped: ${selected.name}`;
-    }
-  }
 
   _newStats() {
     return { answered: 0, correct: 0, missed: [], skills: {} };
+  }
+
+  _setKey(key, pressed) {
+    key = key.length === 1 ? key.toLowerCase() : key;
+    const wasHeld = this.keys[key];
+    this.keys[key] = pressed;
+    for (const p of this.players || []) {
+      if (p.up !== key || p.rope) continue;
+      if (pressed && !wasHeld) {
+        p.jumpBuffer = .13;
+        p.jumpReleased = false;
+      } else if (!pressed) p.jumpReleased = true;
+    }
+  }
+
+  _resizeCanvas() {
+    CW = window.innerWidth < 700 ? 660 : 1200;
+    this.renderScale = Math.min(2, (window.devicePixelRatio || 1) * Math.max(1, this.canvas.clientWidth / CW));
+    this.canvas.width = Math.round(CW * this.renderScale);
+    this.canvas.height = Math.round(CH * this.renderScale);
+  }
+
+  _syncSetup() {
+    const stage = this._getStage(this.selectedLevel);
+    document.getElementById('selectedFieldNumber').textContent = `FIELD ${String(stage.id).padStart(2, '0')}`;
+    document.getElementById('selectedFieldName').textContent = stage.name;
+    document.getElementById('startMissionBtn').querySelector('span').textContent = this.selectedLevel === 1 ? 'Start Harvest' : `Play Field ${stage.id}`;
+    const band = document.querySelector('input[name="diff"]:checked')?.value || 'Medium';
+    document.getElementById('academicDetail').textContent = {
+      Easy: 'Addition, spelling & mixed subjects',
+      Medium: 'Multiplication, grammar & mixed subjects',
+      Hard: 'Algebra, vocabulary & mixed subjects'
+    }[band];
+  }
+
+  _previewField() {
+    this.currentLevel = this.selectedLevel;
+    this._clearWorld();
+    this.platforms.push({ x: -300, y: 500, w: 2400, h: 120, type: 'grass', active: true });
+    this._generateSceneDressing(this._getStage(), -300, 2300);
+    this.players = [{ id: 1, x: 160, y: 452, w: 32, h: 48, vx: 0, vy: 0, grounded: true, animTime: 0, squash: 1, facingRight: true, trailFrames: [], invincibleTimer: 0, bootTimer: 0 }];
+  }
+
+  _pause() {
+    if (this.state !== 'playing' || this.paused) return;
+    this.paused = true;
+    this.keys = {};
+    this.accumulator = 0;
+    document.getElementById('runnerPause').showModal();
+  }
+
+  _resume() {
+    document.getElementById('runnerPause').close();
+    this.paused = false;
+    this.keys = {};
+    this.accumulator = 0;
+    document.activeElement?.blur();
+  }
+
+  _showControls() {
+    if (document.getElementById('runnerControls').open) return;
+    this.helpWasPlaying = this.state === 'playing' && !this.paused;
+    if (this.helpWasPlaying) this.paused = true;
+    this.keys = {};
+    document.getElementById('runnerControls').showModal();
+  }
+
+  _closeControls() {
+    document.getElementById('runnerControls').close();
+    if (this.helpWasPlaying) this._resume();
+    this.helpWasPlaying = false;
+  }
+
+  _showFarmMap() {
+    document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+    document.getElementById('gameEnd').style.display = 'none';
+    document.getElementById('gameSetup').style.display = 'flex';
+    document.getElementById('pauseBtn').disabled = true;
+    this.state = 'setup';
+    this.paused = false;
+    this.keys = {};
+    this.selectedLevel = Math.min(MAX_LEVEL, this.progress.maxLevelCleared + 1);
+    this._previewField();
+    this._renderProgressPanels();
+    this._syncSetup();
+    document.getElementById('startMissionBtn').focus();
   }
 
   _getStage(level = this.currentLevel) {
@@ -846,7 +913,7 @@ class WordRunner {
   }
 
   _getGameConfig() {
-    return GAMEPLAY_DIFFICULTIES[this.gameplayDifficulty] || GAMEPLAY_DIFFICULTIES.Adventure;
+    return GAMEPLAY_DIFFICULTIES.Adventure;
   }
 
   _getPrompt(difficulty = this.currentDifficulty) {
@@ -865,16 +932,14 @@ class WordRunner {
   }
 
   _buildPromptPool(difficulty, stage) {
-    const selectedTrack = this.currentTrack || 'Mixed';
-    const stageTracks = stage.tracks || ['Math', 'Language'];
-    const allowedTracks = selectedTrack === 'Mixed' ? stageTracks : [selectedTrack];
+    const allowedTracks = ['Math', 'Language', 'Science', 'World'];
     const allPrompts = [...ACADEMIC_PROMPTS, ...LEGACY_PROMPTS];
 
     let pool = allPrompts.filter(p => p.band === difficulty && allowedTracks.includes(p.track));
     if (pool.length === 0) {
       pool = allPrompts.filter(p => p.band === difficulty);
     }
-    if (selectedTrack === 'Mixed' && pool.length < 12) {
+    if (pool.length < 12) {
       pool = pool.concat(allPrompts.filter(p => p.band === difficulty && !pool.includes(p)));
     }
     while (pool.length > 0 && pool.length < 12) {
@@ -957,6 +1022,9 @@ class WordRunner {
     this.timedHazards = [];
     this.sceneryProps = [];
     this.floatTexts  = [];
+    this.dust = [];
+    this.harvestBaskets = [];
+    this.checkpoint = { x: 160, y: 452, groundY: 500, gateIndex: -1 };
     this.levelTime   = 0;
     this.bossPhase   = false;
     this.cameraX     = 0;
@@ -1008,7 +1076,7 @@ class WordRunner {
     let x = startX + 160;
     if (biome === 'farm') {
       props.push(
-        { kind: 'farmhouse', x: 85, y: 500, s: 1.08, layer: 'near', phase: 0 },
+        { kind: 'farmhouse', x: 200, y: 500, s: 1, layer: 'near', phase: 0 },
         { kind: 'porchPath', x: 185, y: 500, s: 1, layer: 'near', phase: 0 },
         { kind: 'gardenRows', x: 365, y: 500, s: 0.95, layer: 'near', phase: 0.4 },
         { kind: 'clothesline', x: 265, y: 500, s: 0.82, layer: 'far', phase: 0.2 }
@@ -1019,7 +1087,7 @@ class WordRunner {
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const candidateX = x + Math.random() * 90;
       
-      const hasFloor = this.platforms.some(p => p.type !== 'moving' && p.type !== 'tilt' && p.type !== 'crumble' && candidateX >= p.x + 20 && candidateX <= p.x + p.w - 50);
+      const hasFloor = this.platforms.some(p => !p.isGate && !p.vx && !p.vy && p.y >= 440 && p.type !== 'crumble' && candidateX >= p.x + 20 && candidateX <= p.x + p.w - 50);
       
       if (hasFloor) {
         props.push({
@@ -1042,6 +1110,11 @@ class WordRunner {
     this.currentStage = this._getStage(level);
     const gameCfg = this._getGameConfig();
     this.state = 'playing';
+    this.paused = false;
+    this.keys = {};
+    this.accumulator = 0;
+    document.getElementById('pauseBtn').disabled = false;
+    document.activeElement?.blur();
     this.gameIsOver = false;
     if (level === 1) {
       this.score = 0;
@@ -1060,14 +1133,14 @@ class WordRunner {
 
     this.players = [];
     const configs = [
-      { id: 1, color: '#38bdf8', glow: 'rgba(56,189,248,0.4)', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', x: 60 },
-      { id: 2, color: '#22c55e', glow: 'rgba(34,197,94,0.4)', up: 'w', down: 's', left: 'a', right: 'd', x: 100 }
+      { id: 1, color: '#38bdf8', glow: 'rgba(56,189,248,0.4)', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', x: 160 },
+      { id: 2, color: '#22c55e', glow: 'rgba(34,197,94,0.4)', up: 'w', down: 's', left: 'a', right: 'd', x: 200 }
     ];
     for (let i = 0; i < this.playerCount; i++) {
       const c = configs[i];
       this.players.push({
         id: c.id, lives: gameCfg.lives, coinsCollected: 0,
-        x: c.x, y: 300, w: 32, h: 48,
+        x: c.x, y: 452, w: 32, h: 48,
         vx: 0, vy: 0,
         color: c.color, glow: c.glow,
         grounded: false, up: c.up, down: c.down, left: c.left, right: c.right,
@@ -1075,7 +1148,7 @@ class WordRunner {
         invincibleTimer: 0, bootTimer: 0,
         animTime: 0, squash: 1, squashVel: 0,
         rope: null, ropeOffset: 0, ropeNudge: 0, ropeCooldown: 0,
-        jumpReleased: true, wasGrounded: false,
+        jumpReleased: true, wasGrounded: false, coyote: 0, jumpBuffer: 0, jumpCutAllowed: false, dustTimer: 0,
         facingRight: true,
         trailFrames: []
       });
@@ -2050,7 +2123,55 @@ class WordRunner {
 
     this._generateSceneDressing(stage, -300, landPad + 1450);
     this._cleanupGeneratedLayout(stage);
+    this._placeHarvestBaskets();
     this._resolveEnemyCollisions();
+  }
+
+  _placeHarvestBaskets() {
+    const candidates = this.platforms.filter(p => p.active && !p.isGate && !p.vx && !p.vy &&
+      p.type !== 'crumble' && p.type !== 'tilt' && p.y >= 190 && p.y <= 400 && p.w >= 85)
+      .sort((a, b) => a.x - b.x);
+    for (const platform of candidates) {
+      if (this.harvestBaskets.length === 3) break;
+      if (this.harvestBaskets.some(b => Math.abs(b.x - platform.x) < 1200)) continue;
+      const basket = [.5, .25, .75].map(position => ({ x: platform.x + platform.w * position - 15, y: platform.y - 42, w: 30, h: 34, collected: false }))
+        .find(b => !this.hearts.some(h => intersect(b, h)) && !this.powerups.some(p => intersect(b, p)));
+      if (!basket) continue;
+      if (this.platforms.some(p => p.active && intersect(basket, p)) ||
+          this.spikes.some(s => intersect(basket, s)) ||
+          this.timedHazards.some(h => intersect(basket, h)) ||
+          this.gates.some(g => g.blocks.some(b => intersect(basket, b)))) continue;
+      this.harvestBaskets.push(basket);
+    }
+    this.coins = this.coins.filter(c => !this.harvestBaskets.some(b => intersect(c, b)));
+  }
+
+  _activateCheckpoint(gate) {
+    const gateIndex = this.gates.indexOf(gate);
+    if (gateIndex <= this.checkpoint.gateIndex) return;
+    const x = gate.wall.x + gate.wall.w + 30;
+    const floor = this.platforms.find(p => p.active && !p.isGate && !p.vx && !p.vy &&
+      x >= p.x && x + 64 <= p.x + p.w && p.y >= 400);
+    if (!floor) return;
+    this.checkpoint = { x, y: floor.y - 48, groundY: floor.y, gateIndex };
+    gate.checkpoint = this.checkpoint;
+    this._floatText('CHECKPOINT', x, floor.y - 76, '#a8f0ba');
+  }
+
+  _collectBasket(basket, player) {
+    if (basket.collected) return;
+    basket.collected = true;
+    this.score += 150;
+    this._spawnBurst(basket.x + 15, basket.y, '#ffcf68', 18);
+    const count = this.harvestBaskets.filter(b => b.collected).length;
+    const complete = count === 3;
+    if (complete) {
+      this.score += 450;
+      for (const p of this.players) if (!p.dead) p.lives = Math.min(9, p.lives + 1);
+    }
+    this._floatText(complete ? 'FULL BASKET! +450 / 1-UP' : `GOLDEN HARVEST ${count}/3 +150`, player.x, player.y - 24, '#ffdc7e');
+    Sfx.powerup();
+    this._updateHUD();
   }
 
   // ─── Events ───
@@ -2062,6 +2183,7 @@ class WordRunner {
       Sfx.correct();
       gate.cleared = true;
       gate.wall.active = false;
+      this._activateCheckpoint(gate);
       this.combo++;
       const bonus = Math.round(100 * this.currentLevel * Math.min(this.combo, 5) * this._getGameConfig().scoreMultiplier);
       this.score += bonus;
@@ -2075,8 +2197,7 @@ class WordRunner {
       for (const p of this.players) {
         if (p.dead) {
           p.dead = false; p.lives = 1;
-          p.x = this.cameraX + 200; p.y = -60;
-          p.vx = 0; p.vy = 0;
+          this._snapCoopPlayerToGroup(p, player);
           this._floatText('REVIVED!', p.x, p.y, '#38bdf8');
           Sfx.powerup();
         }
@@ -2224,15 +2345,19 @@ class WordRunner {
         this._endGame(false);
       }
     } else {
-      // Safe respawn
-      const safePlat = this.platforms.find(pl =>
-        pl.active && !pl.moveY && !pl.isGate && pl.type !== 'gate' &&
-        pl.type !== 'crumble' && pl.type !== 'tilt' &&
-        pl.x + pl.w > this.cameraX + 60 && pl.w > 100
-      );
-      p.x = safePlat ? Math.max(this.cameraX + 60, safePlat.x + 60) : this.cameraX + 200;
-      p.y = -100;
-      p.vx = 0; p.vy = 0;
+      const teammate = this._coopAnchorFor(p);
+      if (teammate) this._snapCoopPlayerToGroup(p, teammate);
+      else {
+        p.x = this.checkpoint.x;
+        p.y = this.checkpoint.y - 2;
+        p.vx = 0;
+        p.vy = 0;
+        this.cameraX = Math.max(0, p.x - Math.min(280, CW * 0.3));
+      }
+      p.jumpBuffer = 0;
+      p.coyote = 0;
+      p.jumpCount = 0;
+      p.jumpCutAllowed = false;
     }
   }
 
@@ -2355,17 +2480,8 @@ class WordRunner {
     const msg = document.getElementById('endMessage');
     const stats = document.getElementById('endStats');
     const nextBtn = document.getElementById('playAgainBtn');
-    const unlockMsg = document.getElementById('unlockMessage');
-    const unlockedLooks = won ? this._recordLevelClear(stage, timeBonus) : [];
-    if (unlockMsg) {
-      if (unlockedLooks.length) {
-        unlockMsg.style.display = 'block';
-        unlockMsg.textContent = `New look unlocked: ${unlockedLooks.map(item => item.name).join(', ')}!`;
-      } else {
-        unlockMsg.style.display = 'none';
-        unlockMsg.textContent = '';
-      }
-    }
+    if (won) this._recordLevelClear(stage, timeBonus);
+    document.getElementById('pauseBtn').disabled = true;
 
     if (won) {
       Sfx.win();
@@ -2387,7 +2503,7 @@ class WordRunner {
       title.textContent = 'Game Over';
       msg.textContent = `Try again: clear ${stage.name} to keep the harvest moving.`;
       stats.innerHTML = this._renderEndStats(0);
-      nextBtn.textContent = '▶ Restart Game';
+      nextBtn.textContent = '▶ Try This Field Again';
     }
     document.getElementById('gameEnd').style.display = 'flex';
   }
@@ -2407,6 +2523,7 @@ class WordRunner {
     return `
       <div class="stat-line"><span>Score</span><span class="stat-val">${this.score}</span></div>
       <div class="stat-line"><span>Harvest</span><span class="stat-val">${this._harvestPercent()}%</span></div>
+      <div class="stat-line"><span>Golden baskets</span><span class="stat-val">${this.harvestBaskets.filter(b => b.collected).length} / 3</span></div>
       <div class="stat-line"><span>Accuracy</span><span class="stat-val">${accuracy}%</span></div>
       <div class="stat-line"><span>Mastery</span><span class="stat-val">${mastery}</span></div>
       <div class="stat-line"><span>Time Bonus</span><span class="stat-val">+${timeBonus}</span></div>
@@ -2513,8 +2630,10 @@ class WordRunner {
     const p1 = this.players[0];
     const p2 = this.players[1];
     this._syncHarvestMeterUi();
-    document.getElementById('p1HeartsHud').textContent = p1 ? (p1.dead ? '💀' : '♥'.repeat(Math.max(0, p1.lives))) : '—';
-    document.getElementById('p2HeartsHud').textContent = p2 ? (p2.dead ? '💀' : '♥'.repeat(Math.max(0, p2.lives))) : '—';
+    const hearts = p => !p ? '—' : p.dead ? '💀' : '♥'.repeat(Math.min(5, Math.max(0, p.lives))) + (p.lives > 5 ? ` +${p.lives - 5}` : '');
+    document.getElementById('p1HeartsHud').textContent = hearts(p1);
+    document.getElementById('p2HeartsHud').textContent = hearts(p2);
+    document.querySelector('.p2-badge').hidden = !p2;
   }
 
   // ─── Feedback Helpers ───
@@ -2535,13 +2654,13 @@ class WordRunner {
 
   // ─── Update ───
   _ropeX(rope, offset = rope.length, nudge = 0) {
-    const t = performance.now() / 1000;
+    const t = this.levelTime;
     const ratio = Math.max(0, Math.min(1, offset / Math.max(1, rope.length)));
     return rope.x + Math.sin(t * rope.swingSpeed + rope.phase) * rope.swingAmp * ratio + nudge * 34;
   }
 
   _ropeSwingVelocity(rope, offset = rope.length, nudge = 0) {
-    const t = performance.now() / 1000;
+    const t = this.levelTime;
     const ratio = Math.max(0, Math.min(1, offset / Math.max(1, rope.length)));
     return Math.cos(t * rope.swingSpeed + rope.phase) * rope.swingAmp * rope.swingSpeed * ratio + nudge * 240;
   }
@@ -2563,6 +2682,9 @@ class WordRunner {
       p.grounded = false;
       p.jumpCount = 0;
       p.jumpReleased = false;
+      p.jumpBuffer = 0;
+      p.coyote = 0;
+      p.jumpCutAllowed = false;
       Sfx.rope();
       return;
     }
@@ -2765,8 +2887,49 @@ class WordRunner {
     }
   }
 
+  _footDust(p, count) {
+    for (let i = 0; i < count; i++) this.dust.push({
+      x: p.x + p.w / 2 + (Math.random() - .5) * 20, y: p.y + p.h - 2,
+      vx: -p.vx * .12 + (Math.random() - .5) * 65, vy: -14 - Math.random() * 28,
+      life: .28 + Math.random() * .16, r: 2 + Math.random() * 3
+    });
+    if (this.dust.length > 80) this.dust.splice(0, this.dust.length - 80);
+  }
+
+  _updateJumpIntent(p, dt) {
+    if (p.rope) return;
+    p.coyote = p.grounded ? .11 : Math.max(0, (p.coyote || 0) - dt);
+    p.jumpBuffer = Math.max(0, (p.jumpBuffer || 0) - dt);
+    if (this.keys[p.up]) {
+      if (p.jumpReleased) p.jumpBuffer = .13;
+      p.jumpReleased = false;
+    } else {
+      p.jumpReleased = true;
+      if (p.jumpCutAllowed && p.vy < -440) p.vy = -440;
+      p.jumpCutAllowed = false;
+    }
+  }
+
+  _consumeBufferedJump(p) {
+    if (p.jumpBuffer <= 0) return false;
+    const groundJump = p.grounded || p.coyote > 0;
+    const doubleJump = p.bootTimer > 0 && p.jumpCount === 1;
+    if (!groundJump && !doubleJump) return false;
+    p.vy = groundJump ? JUMP_FORCE : DOUBLE_JUMP_FORCE;
+    p.jumpCount = groundJump ? 1 : 2;
+    p.grounded = false;
+    p.coyote = 0;
+    p.jumpBuffer = 0;
+    p.jumpCutAllowed = true;
+    p.squash = 1.12;
+    this._footDust(p, 4);
+    Sfx.jump();
+    if (!groundJump) this._spawnBurst(p.x + p.w / 2, p.y + p.h, '#a78bfa', 8);
+    return true;
+  }
+
   _update(dt) {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.paused) return;
 
     this.levelTime += dt;
 
@@ -2780,7 +2943,7 @@ class WordRunner {
     }
 
     // Platform bobbing for boss blocks
-    const t = performance.now() / 1000;
+    const t = this.levelTime;
 
     for (const hazard of this.timedHazards) {
       const phaseTime = (t + hazard.phase) % hazard.period;
@@ -2841,6 +3004,12 @@ class WordRunner {
       s.life -= dt;
       return s.life > 0;
     });
+    this.dust = this.dust.filter(d => {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.life -= dt;
+      return d.life > 0;
+    });
 
     // Float texts
     this.floatTexts = this.floatTexts.filter(ft => {
@@ -2854,8 +3023,9 @@ class WordRunner {
     let aliveCount = 0;
     for (const p of this.players) {
       if (!p.dead) { 
-        if (targetX === null) targetX = p.x - 380;
-        else targetX = Math.max(targetX, p.x - 380);
+        const framing = Math.min(380, CW * 0.34);
+        if (targetX === null) targetX = p.x - framing;
+        else targetX = Math.max(targetX, p.x - framing);
         aliveCount++; 
       }
     }
@@ -2912,6 +3082,7 @@ class WordRunner {
     for (const p of this.players) {
       if (p.dead) continue;
       p.wasGrounded = p.grounded;
+      this._updateJumpIntent(p, dt);
       p.groundedPlatform = null;
       if (p.ropeCooldown > 0) p.ropeCooldown = Math.max(0, p.ropeCooldown - dt);
 
@@ -2919,8 +3090,9 @@ class WordRunner {
         this._updatePlayerOnRope(p, dt);
       } else {
       // Input
-      const accel = 1300;
-      const friction = 0.80;
+      const reversing = (this.keys[p.left] && p.vx > 0) || (this.keys[p.right] && p.vx < 0);
+      const accel = reversing ? 2600 : 1800;
+      const friction = Math.pow(p.grounded ? 0.74 : 0.93, dt * 60);
       if (this.keys[p.left])  p.vx -= accel * dt;
       if (this.keys[p.right]) p.vx += accel * dt;
       if (!this.keys[p.left] && !this.keys[p.right]) p.vx *= friction;
@@ -2943,7 +3115,12 @@ class WordRunner {
 
       // X move
       p.x += p.vx * dt;
-      p.animTime += Math.abs(p.vx) > 15 ? dt : 0;
+      p.animTime += Math.abs(p.vx) > 15 ? dt * Math.abs(p.vx) / MAX_SPEED : 0;
+      p.dustTimer = Math.max(0, (p.dustTimer || 0) - dt);
+      if (p.grounded && Math.abs(p.vx) > 100 && p.dustTimer <= 0) {
+        this._footDust(p, reversing ? 5 : 2);
+        p.dustTimer = 0.09;
+      }
 
       // Squash & stretch
       if (!p.grounded) {
@@ -2975,7 +3152,12 @@ class WordRunner {
         if (intersect(p, plat)) {
           if (p.vy > 0) {
             p.y = plat.y - p.h;
-            if (!p.wasGrounded) Sfx.land();
+            if (!p.wasGrounded) {
+              Sfx.land();
+              p.squash = 0.8;
+              p.stompChain = 0;
+              this._footDust(p, 7);
+            }
             p.vy = 0;
             p.grounded = true;
             p.groundedPlatform = plat;
@@ -3003,6 +3185,8 @@ class WordRunner {
           p.vy = -spring.force;
           p.grounded = false;
           p.jumpCount = 1;
+          p.coyote = 0;
+          p.jumpCutAllowed = false;
           p.squash = 1.12;
           spring.cooldown = 0.35;
           Sfx.spring();
@@ -3013,25 +3197,7 @@ class WordRunner {
       // Jump
       if (p.grounded) p.jumpCount = 0;
       this._tryGrabRope(p);
-      if (!p.rope && this.keys[p.up]) {
-        if (p.jumpReleased) {
-          if (p.grounded) {
-            p.vy = JUMP_FORCE;
-            p.grounded = false;
-            p.jumpCount = 1;
-            p.squash = 1.08;
-            Sfx.jump();
-          } else if (p.bootTimer > 0 && p.jumpCount === 1) {
-            p.vy = DOUBLE_JUMP_FORCE;
-            p.jumpCount = 2;
-            Sfx.jump();
-            this._spawnBurst(p.x + p.w / 2, p.y + p.h, '#a78bfa', 8);
-          }
-          p.jumpReleased = false;
-        }
-      } else if (!p.rope) {
-        p.jumpReleased = true;
-      }
+      if (!p.rope) this._consumeBufferedJump(p);
       }
 
       // Gate block collisions
@@ -3096,7 +3262,7 @@ class WordRunner {
           this._updateHUD();
           if (p.coinsCollected >= 20) {
             p.coinsCollected -= 20;
-            p.lives++;
+            p.lives = Math.min(9, p.lives + 1);
             this._updateHUD();
             Sfx.powerup();
             this._floatText('1-UP!', p.x + p.w / 2, p.y - 20, '#fbbf24');
@@ -3104,6 +3270,11 @@ class WordRunner {
             Sfx.coin();
           }
         }
+      }
+
+      // Hearts
+      for (const basket of this.harvestBaskets) {
+        if (!p.dead && !basket.collected && intersect(p, basket)) this._collectBasket(basket, p);
       }
 
       // Hearts
@@ -3234,12 +3405,16 @@ class WordRunner {
           this._floatText('+60', e.x + e.w / 2, e.y, '#fbbf24');
         } else if (p.vy > 0 && p.y + p.h - p.vy * dt <= e.y + 14) {
           e.dead = true;
-          p.vy = -600;
-          this.score += 50;
+          p.vy = this.keys[p.up] ? -740 : -540;
+          p.jumpCutAllowed = false;
+          p.coyote = 0;
+          p.stompChain = Math.min(4, (p.stompChain || 0) + 1);
+          const stompBonus = 50 * p.stompChain;
+          this.score += stompBonus;
           this._updateHUD();
           Sfx.stomp();
           this._spawnBurst(e.x + e.w / 2, e.y + e.h / 2, '#fbbf24', 10);
-          this._floatText('+50', e.x + e.w / 2, e.y - 10, '#fbbf24');
+          this._floatText(p.stompChain > 1 ? `${p.stompChain}x STOMP +${stompBonus}` : '+50', e.x + e.w / 2, e.y - 10, '#fbbf24');
           p.squash = 0.86;
         } else {
           this._killPlayer(p);
@@ -3342,92 +3517,6 @@ class WordRunner {
     }
   }
 
-  _drawParallaxBackdrop(ctx, biome, t) {
-    const cfg = {
-      farm:    { far: '#7c4a1f', mid: '#4d7c0f', near: '#365314', glow: '#fde68a' },
-      grass:   { far: '#17345d', mid: '#215f4b', near: '#173c2f', glow: '#fbbf24' },
-      jungle:  { far: '#064e3b', mid: '#166534', near: '#052e16', glow: '#86efac' },
-      cave:    { far: '#2e1065', mid: '#4c1d95', near: '#17082f', glow: '#c4b5fd' },
-      sky:     { far: '#7dd3fc', mid: '#38bdf8', near: '#0ea5e9', glow: '#fef3c7' },
-      volcano: { far: '#7f1d1d', mid: '#991b1b', near: '#1c0808', glow: '#fb923c' }
-    }[biome] || { far: '#17345d', mid: '#215f4b', near: '#173c2f', glow: '#fbbf24' };
-
-    ctx.save();
-    if (biome === 'farm' || biome === 'grass' || biome === 'sky') {
-      const sunX = CW - 140 - Math.sin(t * 0.1) * 20;
-      const sunY = biome === 'sky' ? 90 : biome === 'farm' ? 104 : 132;
-      const halo = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 120);
-      halo.addColorStop(0, 'rgba(254,243,199,0.55)');
-      halo.addColorStop(1, 'rgba(254,243,199,0)');
-      ctx.fillStyle = halo;
-      ctx.fillRect(sunX - 140, sunY - 140, 280, 280);
-      ctx.fillStyle = cfg.glow;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, biome === 'sky' ? 34 : biome === 'farm' ? 29 : 24, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const drawRidge = (baseY, amp, color, factor, step = 170) => {
-      const offset = -((this.cameraX * factor) % step) - step;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(offset, CH);
-      for (let x = offset; x <= CW + step; x += step) {
-        const y = baseY + Math.sin((x + this.cameraX * factor) * 0.006) * amp;
-        ctx.lineTo(x, y);
-        ctx.lineTo(x + step * 0.5, y - amp * (0.8 + 0.25 * Math.sin(x * 0.02)));
-        ctx.lineTo(x + step, y);
-      }
-      ctx.lineTo(CW + step, CH);
-      ctx.closePath();
-      ctx.fill();
-    };
-
-    if (biome === 'cave') {
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      for (let x = -80 - ((this.cameraX * 0.12) % 140); x < CW + 160; x += 140) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + 34, 120 + Math.sin(x) * 24);
-        ctx.lineTo(x + 72, 0);
-        ctx.fill();
-      }
-      drawRidge(470, 42, cfg.near, 0.18, 130);
-    } else if (biome === 'volcano') {
-      drawRidge(390, 54, cfg.far, 0.11, 190);
-      drawRidge(455, 38, cfg.mid, 0.22, 150);
-      ctx.fillStyle = 'rgba(251,146,60,0.2)';
-      for (let x = -60 - ((this.cameraX * 0.18) % 220); x < CW + 260; x += 220) {
-        ctx.fillRect(x, 492, 120, 7 + Math.sin(t * 3 + x) * 2);
-      }
-    } else if (biome === 'sky') {
-      drawRidge(500, 36, 'rgba(255,255,255,0.58)', 0.12, 190);
-      drawRidge(545, 24, 'rgba(186,230,253,0.72)', 0.24, 160);
-    } else if (biome === 'farm') {
-      drawRidge(402, 34, 'rgba(77,124,15,0.58)', 0.11, 190);
-      drawRidge(468, 28, 'rgba(54,83,20,0.72)', 0.22, 145);
-      ctx.strokeStyle = 'rgba(254,240,138,0.30)';
-      ctx.lineWidth = 3;
-      for (let x = -80 - ((this.cameraX * 0.28) % 120); x < CW + 150; x += 120) {
-        ctx.beginPath();
-        ctx.moveTo(x, 520);
-        ctx.quadraticCurveTo(x + 45, 492, x + 118, 510);
-        ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(190,122,36,0.24)';
-      for (let x = -60 - ((this.cameraX * 0.18) % 180); x < CW + 220; x += 180) {
-        ctx.fillRect(x, 508, 118, 7);
-      }
-    } else {
-      drawRidge(404, 48, cfg.far, 0.12, 180);
-      drawRidge(468, 34, cfg.mid, 0.24, 145);
-      ctx.fillStyle = biome === 'jungle' ? 'rgba(21,128,61,0.34)' : 'rgba(74,222,128,0.18)';
-      for (let x = -40 - ((this.cameraX * 0.32) % 90); x < CW + 110; x += 90) {
-        ctx.fillRect(x, 512, 70, 8);
-      }
-    }
-    ctx.restore();
-  }
 
   _drawSceneryProps(ctx, t) {
     if (!this.sceneryProps || !this.sceneryProps.length) return;
@@ -3444,6 +3533,12 @@ class WordRunner {
     ctx.translate(prop.x, y);
     ctx.scale(s, s);
     ctx.globalAlpha = prop.layer === 'far' ? 0.42 : 0.82;
+    if (prop.kind === 'farmhouse') {
+      ctx.globalAlpha = 1;
+      HarvestArt.farmhouse(ctx, t);
+      ctx.restore();
+      return;
+    }
 
     if (prop.kind === 'farmhouse') {
       ctx.globalAlpha = 1;
@@ -3790,6 +3885,16 @@ class WordRunner {
     const eyeDir = facingRight ? 1 : -1;
 
     ctx.save();
+    if (['walker', 'chaser', 'shooter', 'crawler'].includes(e.type)) {
+      ctx.fillStyle = '#19373733'; ctx.beginPath();
+      ctx.ellipse(e.x + e.w / 2, e.y + e.h + 2, e.w * .55, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (e.type === 'walker' || e.type === 'chaser') {
+      const stride = Math.sin((e.anim || 0) * 13) * Math.min(5, Math.abs(e.vx || 0) / 15);
+      ctx.fillStyle = e.type === 'walker' ? '#723d3b' : '#325442';
+      ctx.beginPath(); rr(ctx, e.x + 3 + stride, e.y + e.h - 5, 12, 8, 3); ctx.fill();
+      ctx.beginPath(); rr(ctx, e.x + e.w - 15 - stride, e.y + e.h - 5, 12, 8, 3); ctx.fill();
+    }
     if (e.type === 'crawler') {
       const pulse = Math.sin((e.anim || 0) * 8) * 1.5;
       ctx.shadowBlur = 8;
@@ -3808,7 +3913,7 @@ class WordRunner {
       for (let lx = e.x + 8; lx < e.x + e.w - 4; lx += 10) {
         ctx.beginPath();
         ctx.moveTo(lx, e.y + e.h - 3);
-        ctx.lineTo(lx - 4, e.y + e.h + 4);
+        ctx.lineTo(lx - 4 + Math.sin((e.anim || 0) * 15 + lx) * 3, e.y + e.h + 3);
         ctx.stroke();
       }
       const faceX = facingRight ? e.x + e.w - 12 : e.x + 12;
@@ -3866,6 +3971,11 @@ class WordRunner {
       ctx.fill();
       ctx.shadowBlur = 0;
     } else if (e.type === 'shooter') {
+      const rate = Math.max(1.1, 2.8 - (this._getStage().tier || 0) * .28);
+      const charge = Math.max(0, ((e.shootTimer || 0) - rate + .55) / .55);
+      if (charge > 0) {
+        ctx.fillStyle = '#ffe9a0'; ctx.beginPath(); ctx.arc(e.x - 13, e.y + 29, 3 + Math.min(1, charge) * 4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.shadowBlur = 8;
       ctx.shadowColor = '#a78bfa';
       ctx.fillStyle = '#6d28d9';
@@ -3945,8 +4055,9 @@ class WordRunner {
 
   _draw() {
     const ctx = this.ctx;
-    const t = performance.now() / 1000;
+    const t = this.visualTime;
     const biome = this._getStage().biome || 'grass';
+    ctx.setTransform(this.renderScale || 1, 0, 0, this.renderScale || 1, 0, 0);
     ctx.save();
 
     // Screen shake
@@ -3958,36 +4069,7 @@ class WordRunner {
       ctx.translate(sx, sy);
     }
 
-    // ── Sky gradient ──
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, CH);
-    if (biome === 'farm') {
-      skyGrad.addColorStop(0, '#60a5fa');
-      skyGrad.addColorStop(0.48, '#fef3c7');
-      skyGrad.addColorStop(1, '#86efac');
-    } else if (biome === 'grass') {
-      skyGrad.addColorStop(0, '#0f1f4a');
-      skyGrad.addColorStop(0.6, '#1a3a6e');
-      skyGrad.addColorStop(1, '#0d1b38');
-    } else if (biome === 'cave') {
-      skyGrad.addColorStop(0, '#1a0a2e');
-      skyGrad.addColorStop(0.5, '#2d1059');
-      skyGrad.addColorStop(1, '#0e0520');
-    } else if (biome === 'jungle') {
-      skyGrad.addColorStop(0, '#051b0f');
-      skyGrad.addColorStop(0.5, '#0a3a20');
-      skyGrad.addColorStop(1, '#031008');
-    } else if (biome === 'sky') {
-      skyGrad.addColorStop(0, '#38bdf8');
-      skyGrad.addColorStop(0.5, '#7dd3fc');
-      skyGrad.addColorStop(1, '#e0f2fe');
-    } else {
-      skyGrad.addColorStop(0, '#200010');
-      skyGrad.addColorStop(0.5, '#430018');
-      skyGrad.addColorStop(1, '#0a0005');
-    }
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, CW, CH);
-    this._drawParallaxBackdrop(ctx, biome, t);
+    HarvestArt.backdrop(ctx, biome, t, this.cameraX, CW, CH);
 
     // Flash overlay
     if (this.flashTimer > 0) {
@@ -3998,7 +4080,7 @@ class WordRunner {
     }
 
     // ── Stars ──
-    if (biome !== 'sky' && biome !== 'farm') {
+    if (biome === 'cave' || biome === 'volcano') {
       ctx.save();
       for (const star of this.bgStars) {
         const blink = 0.6 + 0.4 * Math.sin(t * 1.5 + star.blink);
@@ -4017,13 +4099,6 @@ class WordRunner {
     ctx.save();
     ctx.translate(-this.cameraX, 0);
 
-    // ── Parallax clouds ──
-    ctx.save();
-    for (const cloud of this.bgClouds) {
-      const cx = ((cloud.x - this.cameraX * 0.25) % (CW * 4 + 800) + CW * 4 + 800) % (CW * 4 + 800);
-      this._drawCloud(ctx, cx, cloud.y, cloud.s);
-    }
-    ctx.restore();
     this._drawSceneryProps(ctx, t);
 
     // ── Goal flag ──
@@ -4086,213 +4161,18 @@ class WordRunner {
       ctx.restore();
     }
 
-    // ── Platforms ──
+    // Cull offscreen geometry before drawing textured surfaces.
     for (const plat of this.platforms) {
+      if (plat.x + plat.w < this.cameraX - 30 || plat.x > this.cameraX + CW + 30) continue;
       if (!plat.active) {
         if (plat.type === 'crumble' && plat.respawnTimer > 0) {
-          ctx.save();
-          ctx.globalAlpha = 0.22 + Math.sin(t * 8) * 0.06;
-          ctx.strokeStyle = '#fbbf24';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([8, 8]);
-          ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
-          ctx.restore();
+          ctx.save(); ctx.globalAlpha = .25; ctx.strokeStyle = '#ffda8a';
+          ctx.setLineDash([6, 6]); ctx.strokeRect(plat.x, plat.y, plat.w, plat.h); ctx.restore();
         }
         continue;
       }
-      if (!plat.isGate) {
-        ctx.save();
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        rr(ctx, plat.x + 6, plat.y + plat.h - 3, plat.w - 2, 12, 7);
-        ctx.fill();
-        ctx.restore();
-      }
-      if (plat.isGate) {
-        // Gate wall
-        const gGrad = ctx.createLinearGradient(plat.x, 0, plat.x + plat.w, 0);
-        gGrad.addColorStop(0, '#7c3aed');
-        gGrad.addColorStop(1, '#c084fc');
-        ctx.fillStyle = gGrad;
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        // Bars
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        for (let y = plat.y; y < plat.y + plat.h; y += 24) {
-          ctx.fillRect(plat.x, y, plat.w, 10);
-        }
-        ctx.shadowBlur = 10;
-        ctx.shadowColor = '#c084fc';
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.shadowBlur = 0;
-      } else if (plat.moveY || plat.vx) {
-        // Moving platform — glowing orange
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        const mpGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
-        mpGrad.addColorStop(0, '#f59e0b');
-        mpGrad.addColorStop(0.3, '#d97706');
-        mpGrad.addColorStop(1, '#92400e');
-        ctx.fillStyle = mpGrad;
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h - 4);
-        ctx.shadowBlur = 8;
-        ctx.shadowColor = '#f59e0b';
-        ctx.fillStyle = '#fdba74';
-        ctx.fillRect(plat.x, plat.y, plat.w, 5);
-        ctx.shadowBlur = 0;
-      } else if (plat.type === 'tilt') {
-        ctx.save();
-        ctx.translate(plat.x + plat.w / 2, plat.y + plat.h / 2);
-        ctx.rotate(plat.tiltAngle || 0);
-        const boardGrad = ctx.createLinearGradient(0, -plat.h / 2, 0, plat.h / 2);
-        boardGrad.addColorStop(0, '#38bdf8');
-        boardGrad.addColorStop(0.55, '#0ea5e9');
-        boardGrad.addColorStop(1, '#075985');
-        ctx.fillStyle = '#082f49';
-        ctx.fillRect(-plat.w / 2 - 3, -plat.h / 2 + 4, plat.w + 6, plat.h);
-        ctx.fillStyle = boardGrad;
-        ctx.beginPath();
-        rr(ctx, -plat.w / 2, -plat.h / 2, plat.w, plat.h, 7);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.fillRect(-plat.w / 2 + 8, -plat.h / 2 + 4, plat.w - 16, 4);
-        ctx.fillStyle = '#bae6fd';
-        ctx.beginPath();
-        ctx.arc(0, 0, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else if (plat.type === 'crumble') {
-        const jitter = plat.crumbleTimer !== null ? (Math.random() - 0.5) * 5 * (plat.shake || 1) : 0;
-        ctx.save();
-        ctx.translate(jitter, 0);
-        const cGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
-        cGrad.addColorStop(0, '#facc15');
-        cGrad.addColorStop(0.45, '#d97706');
-        cGrad.addColorStop(1, '#78350f');
-        ctx.fillStyle = '#451a03';
-        ctx.fillRect(plat.x, plat.y + 4, plat.w, plat.h);
-        ctx.fillStyle = cGrad;
-        ctx.beginPath();
-        rr(ctx, plat.x, plat.y, plat.w, plat.h, 6);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(69,26,3,0.65)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(plat.x + plat.w * 0.25, plat.y + 4);
-        ctx.lineTo(plat.x + plat.w * 0.38, plat.y + plat.h - 5);
-        ctx.moveTo(plat.x + plat.w * 0.58, plat.y + 3);
-        ctx.lineTo(plat.x + plat.w * 0.5, plat.y + plat.h - 4);
-        ctx.moveTo(plat.x + plat.w * 0.74, plat.y + 5);
-        ctx.lineTo(plat.x + plat.w * 0.86, plat.y + plat.h - 6);
-        ctx.stroke();
-        if (plat.crumbleTimer !== null) {
-          ctx.fillStyle = 'rgba(255,255,255,0.18)';
-          ctx.fillRect(plat.x, plat.y, plat.w * Math.max(0, plat.crumbleTimer / plat.crumbleDelay), 4);
-        }
-        ctx.restore();
-      } else if (plat.type === 'stone') {
-        // Stone step
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h - 4);
-        // Brick lines
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-        ctx.lineWidth = 1;
-        for (let y = plat.y; y < plat.y + plat.h; y += 22) ctx.strokeRect(plat.x, y, plat.w, 22);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(plat.x, plat.y, plat.w, 6);
-      } else if (biome === 'sky') {
-        // Cloud platform
-        ctx.fillStyle = '#e2e8f0';
-        ctx.beginPath();
-        rr(ctx, plat.x, plat.y, plat.w, plat.h, 20); // very rounded
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        rr(ctx, plat.x, plat.y, plat.w, Math.min(plat.h, 20), 20);
-        ctx.fill();
-      } else if (biome === 'farm') {
-        ctx.fillStyle = '#5b3416';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#7c2d12';
-        ctx.fillRect(plat.x, plat.y + 18, plat.w, plat.h - 18);
-        ctx.fillStyle = '#65a30d';
-        ctx.fillRect(plat.x, plat.y, plat.w, 18);
-        ctx.fillStyle = '#bef264';
-        ctx.fillRect(plat.x, plat.y, plat.w, 5);
-        ctx.strokeStyle = 'rgba(250,204,21,0.42)';
-        ctx.lineWidth = 2;
-        for (let bx = plat.x + 8; bx < plat.x + plat.w - 10; bx += 34) {
-          ctx.beginPath();
-          ctx.moveTo(bx, plat.y + 22);
-          ctx.quadraticCurveTo(bx + 8, plat.y + 42, bx + 27, plat.y + 58);
-          ctx.stroke();
-        }
-        ctx.fillStyle = '#84cc16';
-        for (let bx = plat.x + 14; bx < plat.x + plat.w - 8; bx += 30) {
-          ctx.fillRect(bx, plat.y - 9, 4, 10);
-          ctx.fillRect(bx + 9, plat.y - 6, 3, 7);
-        }
-      } else if (biome === 'volcano') {
-        // Volcano platform
-        ctx.fillStyle = '#3a0c0c';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#1a0000';
-        ctx.fillRect(plat.x, plat.y + 16, plat.w, plat.h - 16);
-        ctx.fillStyle = '#ef4444'; // lava top
-        ctx.fillRect(plat.x, plat.y, plat.w, 16);
-        ctx.fillStyle = 'rgba(239,68,68,0.3)';
-        ctx.fillRect(plat.x, plat.y, plat.w, 4);
-      } else if (biome === 'jungle') {
-        // Jungle platform
-        ctx.fillStyle = '#3f260f';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#271404';
-        ctx.fillRect(plat.x, plat.y + 16, plat.w, plat.h - 16);
-        ctx.fillStyle = '#16a34a'; // jungle rich green top
-        ctx.fillRect(plat.x, plat.y, plat.w, 16);
-        ctx.fillStyle = 'rgba(134,239,172,0.3)';
-        ctx.fillRect(plat.x, plat.y, plat.w, 5);
-        // Vines hanging down
-        ctx.fillStyle = '#15803d';
-        for (let bx = plat.x + 10; bx < plat.x + plat.w - 10; bx += 30) {
-          ctx.fillRect(bx, plat.y + 16, 4, 15 + ((bx % 7) * 2));
-        }
-      } else if (biome === 'cave') {
-        ctx.fillStyle = '#24133f';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#130a24';
-        ctx.fillRect(plat.x, plat.y + 16, plat.w, plat.h - 16);
-        ctx.fillStyle = '#8b5cf6';
-        ctx.fillRect(plat.x, plat.y, plat.w, 16);
-        ctx.fillStyle = 'rgba(216,180,254,0.28)';
-        ctx.fillRect(plat.x, plat.y, plat.w, 5);
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        for (let bx = plat.x + 14; bx < plat.x + plat.w - 10; bx += 38) {
-          ctx.fillRect(bx, plat.y + 24, 16, 4);
-        }
-      } else {
-        // Normal Grass platform (Level 1 & 2)
-        ctx.fillStyle = '#1e3a2e';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-        ctx.fillStyle = '#2d4a3e';
-        ctx.fillRect(plat.x, plat.y + 16, plat.w, plat.h - 16);
-        // Grass top
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(plat.x, plat.y, plat.w, 16);
-        // Highlight
-        ctx.fillStyle = 'rgba(134,239,172,0.3)';
-        ctx.fillRect(plat.x, plat.y, plat.w, 5);
-        // Grass blades
-        ctx.fillStyle = '#4ade80';
-        for (let bx = plat.x + 10; bx < plat.x + plat.w - 5; bx += 22) {
-          ctx.fillRect(bx, plat.y - 6, 3, 8);
-          ctx.fillRect(bx + 8, plat.y - 4, 2, 6);
-        }
-      }
+      if (plat.isGate) HarvestArt.gate(ctx, plat);
+      else HarvestArt.terrain(ctx, plat, biome, t, this.cameraX, CW);
     }
 
     // ── Timed hazards ──
@@ -4400,45 +4280,29 @@ class WordRunner {
       ctx.restore();
     }
 
-    // ── Ropes ──
+    // Rope fibers, knots, and a timber anchor distinguish climbable ropes.
     for (const rope of this.ropes) {
+      if (rope.x < this.cameraX - 100 || rope.x > this.cameraX + CW + 100) continue;
       ctx.save();
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = '#facc15';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(rope.x, rope.y);
-      for (let r = 1; r <= 12; r++) {
-        const offset = (rope.length / 12) * r;
-        ctx.lineTo(this._ropeX(rope, offset, 0), rope.y + offset);
+      ctx.fillStyle = '#745746';
+      ctx.fillRect(rope.x - 28, rope.y - 18, 56, 10);
+      ctx.strokeStyle = '#385e5c'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(rope.x - 21, rope.y - 18); ctx.lineTo(rope.x - 12, 0);
+      ctx.moveTo(rope.x + 21, rope.y - 18); ctx.lineTo(rope.x + 12, 0); ctx.stroke();
+      ctx.strokeStyle = '#9e774d'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(rope.x, rope.y);
+      for (let i = 1; i <= 16; i++) {
+        const offset = rope.length * i / 16;
+        ctx.lineTo(this._ropeX(rope, offset), rope.y + offset);
       }
       ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(rope.x, rope.y + 3);
-      for (let r = 1; r <= 12; r++) {
-        const offset = (rope.length / 12) * r;
-        ctx.lineTo(this._ropeX(rope, offset, 0) - 2, rope.y + offset);
+      ctx.strokeStyle = '#f1d398'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = '#6e624b'; ctx.lineWidth = 2;
+      for (let offset = 18; offset < rope.length; offset += 16) {
+        const x = this._ropeX(rope, offset);
+        ctx.beginPath(); ctx.moveTo(x - 3, rope.y + offset); ctx.lineTo(x + 3, rope.y + offset + 4); ctx.stroke();
       }
-      ctx.stroke();
-      ctx.fillStyle = '#78350f';
-      ctx.beginPath();
-      ctx.arc(rope.x, rope.y, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      for (let r = 3; r <= 11; r += 3) {
-        const offset = (rope.length / 12) * r;
-        ctx.beginPath();
-        ctx.arc(this._ropeX(rope, offset, 0), rope.y + offset, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.fillStyle = '#8ec0b2'; ctx.beginPath(); ctx.arc(rope.x, rope.y - 3, 6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -4600,14 +4464,14 @@ class WordRunner {
       if (gate.cleared) continue;
       // Prompt bubble
       const bx = gate.blocks[1].x + gate.blocks[1].w / 2;
-      this._drawPromptCard(ctx, bx, 136, 470, gate.promptData || { q: gate.prompt, skill: 'Review' }, '#7c3aed', '#1a1035', '#e9d5ff');
+      this._drawPromptCard(ctx, bx, 136, 470, gate.promptData || { q: gate.prompt, skill: 'Review' }, '#93c9ad', '#183c3e', '#e6f1d7');
 
       // Answer blocks
       for (const b of gate.blocks) {
         if (b.hit && !b.isCorrect) continue;
-        const bobY = b.y + Math.sin(t * 2.5 + (b.bob || 0)) * 5;
+        const bobY = b.y;
         ctx.save();
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = 4;
         ctx.shadowColor = b.hit ? '#34d399' : '#fbbf24';
         // Block body
         const bGrad = ctx.createLinearGradient(b.x, bobY, b.x, bobY + b.h);
@@ -4629,7 +4493,7 @@ class WordRunner {
         ctx.shadowBlur = 0;
         // Text
         ctx.fillStyle = '#1a0f00';
-        this._drawFittedText(ctx, b.text, b.x + b.w / 2, bobY + b.h / 2 + 7, b.w - 16, 17, 10, '800');
+        this._drawAnswerLabel(ctx, b, bobY);
         ctx.restore();
       }
     }
@@ -4728,7 +4592,7 @@ class WordRunner {
 
       for (const b of this.bossGate.blocks) {
         if (b.hit && !b.isCorrect) continue;
-        const bobY = b.y + Math.sin(t * 2.5 + (b.bob || 0)) * 5;
+        const bobY = b.y;
         ctx.save();
         ctx.shadowBlur = 16;
         ctx.shadowColor = b.hit ? '#34d399' : '#ef4444';
@@ -4745,14 +4609,31 @@ class WordRunner {
         ctx.shadowBlur = 0;
         ctx.fillStyle = b.hit ? '#052e16' : '#fff1f2';
         ctx.textAlign = 'center';
-        this._drawFittedText(ctx, b.text, b.x + b.w / 2, bobY + b.h / 2 + 8, b.w - 16, 18, 10, '800');
+        this._drawAnswerLabel(ctx, b, bobY);
         ctx.restore();
       }
     }
 
     // ── Enemies ──
+    for (const gate of this.gates) {
+      if (gate.checkpoint) HarvestArt.checkpoint(ctx, gate.checkpoint, t);
+    }
+    for (const basket of this.harvestBaskets) {
+      if (!basket.collected && basket.x > this.cameraX - 60 && basket.x < this.cameraX + CW + 60)
+        HarvestArt.basket(ctx, basket.x + 15, basket.y + 20 + Math.sin(t * 3 + basket.x) * 3, 1);
+    }
+    for (const d of this.dust) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(.45, d.life);
+      ctx.fillStyle = '#f6e6ba';
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.7, d.r, -.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // ── Enemies ──
     for (const e of this.enemies) {
       if (e.dead) continue;
+      if (e.x + e.w < this.cameraX - 100 || e.x > this.cameraX + CW + 100) continue;
       this._drawEnemy(ctx, e, t);
     }
 
@@ -4772,6 +4653,14 @@ class WordRunner {
     // ── Players ──
     for (const p of this.players) {
       if (p.dead) continue;
+
+      const floor = this.platforms.filter(s => s.active && !s.isGate && s.y >= p.y + p.h - 4 && p.x + p.w > s.x && p.x < s.x + s.w).sort((a, b) => a.y - b.y)[0];
+      if (floor) {
+        const distance = floor.y - p.y - p.h;
+        ctx.save(); ctx.globalAlpha = Math.max(.06, .22 - distance / 1500);
+        ctx.fillStyle = '#152e30'; ctx.beginPath();
+        ctx.ellipse(p.x + p.w / 2, floor.y + 3, Math.max(8, 21 - distance / 30), 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
 
       // Invincible trail
       for (let i = 0; i < p.trailFrames.length; i++) {
@@ -4800,6 +4689,7 @@ class WordRunner {
 
       // Squash/stretch around foot pivot
       ctx.translate(p.x + p.w / 2, p.y + p.h);
+      if (p.grounded && Math.abs(p.vx) > 15) ctx.translate(0, -Math.abs(Math.sin(p.animTime * 18)) * 2);
       const scaleY = Math.max(0.88, Math.min(1.12, 1 + (p.squash - 1) * 0.72));
       const scaleX = Math.max(0.96, Math.min(1.06, 1 - (scaleY - 1) * 0.28));
       ctx.scale(scaleX, scaleY);
@@ -4859,8 +4749,8 @@ class WordRunner {
         ctx.shadowColor = '#fbbf24';
         ctx.strokeStyle = 'rgba(0,0,0,0.7)';
         ctx.lineWidth = 3;
-        ctx.strokeText(`×${this.combo} COMBO`, CW - 20, 50);
-        ctx.fillText(`×${this.combo} COMBO`, CW - 20, 50);
+        ctx.strokeText(`×${this.combo} COMBO`, CW - 20, 102);
+        ctx.fillText(`×${this.combo} COMBO`, CW - 20, 102);
         ctx.shadowBlur = 0;
         ctx.restore();
       }
@@ -4908,7 +4798,9 @@ class WordRunner {
       ctx.restore();
       this._drawLessonToast(ctx);
       this._drawStageBanner(ctx);
+      HarvestArt.basketHud(ctx, this.harvestBaskets, CW);
     }
+    ctx.restore();
   }
 
   // ─── Draw Helpers ───
@@ -5030,6 +4922,16 @@ class WordRunner {
     ctx.restore();
   }
 
+  _drawAnswerLabel(ctx, block, y) {
+    const lines = this._wrapText(ctx, block.text, block.w - 16, '800 18px Outfit');
+    if (lines.length > 2) {
+      this._drawFittedText(ctx, block.text, block.x + block.w / 2, y + block.h / 2 + 6, block.w - 16, 18, 10);
+      return;
+    }
+    const first = y + block.h / 2 + 6 - (lines.length - 1) * 10;
+    lines.forEach((line, i) => this._drawFittedText(ctx, line, block.x + block.w / 2, first + i * 20, block.w - 16, 18, 12));
+  }
+
   _wrapText(ctx, text, maxWidth, font) {
     ctx.save();
     ctx.font = font;
@@ -5078,10 +4980,10 @@ class WordRunner {
     const falling = !p.grounded && !onRope && p.vy > 150;
     const powered = p.invincibleTimer > 1.5 || p.bootTimer > 0;
     const armSwing = Math.sin(p.animTime * 18 + Math.PI) * 5 * walkPower;
-    const kneeA = legSwing * 0.22;
-    const kneeB = -legSwing * 0.22;
-    const footLiftA = Math.max(0, legSwing) * 0.34;
-    const footLiftB = Math.max(0, -legSwing) * 0.34;
+    const kneeA = legSwing * 0.65 + (rising ? -3 : falling ? -2 : 0);
+    const kneeB = -legSwing * 0.65 + (rising ? 3 : falling ? 2 : 0);
+    const footLiftA = Math.max(0, legSwing) * 0.6 + (rising ? 4 : 0);
+    const footLiftB = Math.max(0, -legSwing) * 0.6 + (rising ? 1 : 0);
     const climbPulse = Math.sin(p.animTime * 10) * 3;
     let backArm = {
       elbowX: -14 - armSwing * 0.32,
@@ -5113,6 +5015,10 @@ class WordRunner {
     ctx.scale(dir, 1);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
+    // A trailing neckerchief and shaded denim keep the farmer readable in motion.
+    ctx.fillStyle = p.id === 1 ? '#da6651' : '#e8c769';
+    ctx.beginPath(); ctx.moveTo(-6, -33); ctx.lineTo(-23 - walkPower * 6, -31 + Math.sin(p.animTime * 18) * 2); ctx.lineTo(-15, -24); ctx.closePath(); ctx.fill();
 
     // Back arm and sleeve
     ctx.strokeStyle = outfit.shirt;
@@ -5153,7 +5059,9 @@ class WordRunner {
     ctx.beginPath();
     rr(ctx, -9, -31, 18, 5, 3);
     ctx.fill();
-    ctx.fillStyle = outfit.overalls;
+    const denim = ctx.createLinearGradient(-10, -20, 12, -20);
+    denim.addColorStop(0, outfit.overalls); denim.addColorStop(.5, p.id === 1 ? '#6097c3' : '#9978ad'); denim.addColorStop(1, outfit.overalls);
+    ctx.fillStyle = denim;
     ctx.beginPath();
     rr(ctx, -10, -28, 20, 22, 5);
     ctx.fill();
@@ -5223,6 +5131,8 @@ class WordRunner {
     ctx.beginPath();
     rr(ctx, -10, -59, 20, 8, 5);
     ctx.fill();
+    ctx.strokeStyle = '#fff1ba99'; ctx.lineWidth = 1;
+    for (let i = -6; i < 9; i += 4) { ctx.beginPath(); ctx.moveTo(i, -57); ctx.lineTo(i + 2, -53); ctx.stroke(); }
     ctx.fillStyle = outfit.capDark;
     ctx.beginPath();
     rr(ctx, -9, -56, 18, 6, 5);
@@ -5313,12 +5223,24 @@ class WordRunner {
 
   // ─── Loop ───
   _loop(ts) {
-    const dt = Math.min((ts - (this.lastTs || ts)) / 1000, 0.05);
+    const dt = Math.min((ts - (this.lastTs || ts)) / 1000, 0.1);
     this.lastTs = ts;
-    this._update(dt);
+    const timerPaused = document.getElementById('timer-main-overlay')?.classList.contains('active');
+    if (timerPaused) this.keys = {};
+    if (!this.paused && !timerPaused) this.visualTime += dt;
+    if (this.state === 'playing' && !this.paused && !timerPaused) {
+      this.accumulator += dt;
+      while (this.accumulator >= 1 / 60) {
+        this._update(1 / 60);
+        this.accumulator -= 1 / 60;
+      }
+    } else this.accumulator = 0;
     this._draw();
     requestAnimationFrame((ts) => this._loop(ts));
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => { new WordRunner(); });
+window.addEventListener('DOMContentLoaded', () => {
+  const game = new WordRunner();
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__runner = game;
+});
