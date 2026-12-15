@@ -1745,6 +1745,10 @@ a.game-card:not(.game-card--locked):hover {
     padding: 145px 20px 20px;
     background: linear-gradient(transparent 65px, #06152d 235px);
   }
+  #card-tank-battle .paintball-copy {
+    padding-top: clamp(170px, 46vw, 200px);
+    background: linear-gradient(transparent 100px, #06152d 230px);
+  }
   .paintball-copy p { max-width: 100%; }
   .paintball-copy .card-title { margin: 7px 0; }
   .paintball-actions { margin-top: 14px; }
