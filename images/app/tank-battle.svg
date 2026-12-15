@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="background" x1="30" y1="18" x2="226" y2="240" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#18334b"/>
+      <stop offset="1" stop-color="#070d16"/>
+    </linearGradient>
+    <linearGradient id="armor" x1="82" y1="72" x2="171" y2="206" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7f9152"/>
+      <stop offset="0.55" stop-color="#526438"/>
+      <stop offset="1" stop-color="#344429"/>
+    </linearGradient>
+    <linearGradient id="turret" x1="92" y1="90" x2="164" y2="164" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a9b86e"/>
+      <stop offset="1" stop-color="#53643a"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#00050a" flood-opacity="0.72"/>
+    </filter>
+  </defs>
+
+  <rect width="256" height="256" rx="50" fill="url(#background)"/>
+  <rect x="6" y="6" width="244" height="244" rx="44" fill="none" stroke="#e4b64f" stroke-width="6"/>
+
+  <!-- A bold top-down tank silhouette remains recognizable in a 16 px taskbar icon. -->
+  <g filter="url(#shadow)" stroke="#071018" stroke-linejoin="round">
+    <rect x="39" y="57" width="43" height="166" rx="19" fill="#222c30" stroke-width="9"/>
+    <rect x="174" y="57" width="43" height="166" rx="19" fill="#222c30" stroke-width="9"/>
+    <path d="M79 66L128 47L177 66L186 191L160 218H96L70 191Z" fill="url(#armor)" stroke-width="10"/>
+    <path d="M80 179H176L160 211H96Z" fill="#3d4c2f" stroke-width="7"/>
+    <path d="M73 89H183" fill="none" stroke="#d45249" stroke-width="8"/>
+    <path d="M73 102H183" fill="none" stroke="#4a91d8" stroke-width="8"/>
+    <circle cx="128" cy="126" r="47" fill="url(#turret)" stroke-width="10"/>
+    <path d="M109 87L116 31H140L147 87Z" fill="#657849" stroke-width="9"/>
+    <rect x="111" y="18" width="34" height="22" rx="6" fill="#2d3933" stroke-width="8"/>
+    <path d="M101 124L113 103H143L155 124L145 155H111Z" fill="#73864d" stroke-width="8"/>
+    <circle cx="128" cy="126" r="12" fill="#e4b64f" stroke-width="6"/>
+  </g>
+
+  <path d="M52 74V205M204 74V205" stroke="#59656a" stroke-width="6" stroke-linecap="round" stroke-dasharray="12 10"/>
+</svg>
