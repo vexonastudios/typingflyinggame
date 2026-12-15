@@ -12,7 +12,8 @@
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Free Family Browser Games | Bodee Books Game Hub</title>
+  <title>Bodee Games | Family Browser Games</title>
+  <meta name="theme-color" content="#060c1a">
   <meta name="description" content="Play free family browser games together, from racing and strategy to spelling, math and arcade challenges. Discover new Bodee Books games and previews.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://games.bodeebooks.com/">
@@ -22,8 +23,15 @@
   <meta property="og:url" content="https://games.bodeebooks.com/">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="hub.css?v=2.3">
+  <link rel="icon" type="image/png" href="/images/app/games-192.png">
+  <link rel="manifest" href="/games.webmanifest">
+  <link rel="apple-touch-icon" href="/images/app/games-180.png">
+  <meta name="apple-mobile-web-app-title" content="Bodee Games">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="/games-install.css">
+  <script defer src="/games-install.js"></script>
+  <link rel="stylesheet" href="hub.css?v=2.4">
   <link rel="stylesheet" href="profile-picker.css">
   <link rel="stylesheet" href="play-timer.css">
   <script src="profile-manager.js"></script>
@@ -109,22 +117,39 @@
   </div>
 
   <div class="hub-layout" id="hubLayout">
-    <a href="https://bodeebooks.com" class="back-to-bodee">← Back to Bodee Books</a>
     <header class="hub-header">
       <div class="hub-logo">
-        <span class="hub-logo-icon">🎮</span>
+        <img class="hub-logo-icon" src="/images/app/games-192.png" width="60" height="60" alt="">
         <div>
-          <p class="hub-eyebrow">Bodee Books</p>
-          <h1 class="hub-title">Family Game Hub</h1>
+          <h1 class="hub-title">Bodee Games</h1>
+          <a href="https://bodeebooks.com" class="back-to-bodee">Back to Bodee Books</a>
         </div>
       </div>
-      <div id="hubWelcome" class="hub-welcome" title="Switch Profile">
+      <button id="install" class="games-install" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" width="20" height="20" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+        </svg>
+        Install Bodee Games
+      </button>
+      <button type="button" id="hubWelcome" class="hub-welcome" title="Switch profile">
         <span class="welcome-avatar" id="welcomeAvatar">🎮</span>
         <span class="welcome-name" id="welcomeName">Player</span>
         <span class="welcome-switch">▾</span>
-      </div>
-      <p class="hub-subtitle">Pick a game and play together</p>
+      </button>
     </header>
+
+    <section class="paintball-feature game-card" id="card-family-paintball" data-mobile-support="ready" aria-labelledby="paintball-title">
+      <img class="paintball-art" src="/images/app/paintball.webp" width="1040" height="585" fetchpriority="high" alt="">
+      <div class="paintball-copy">
+        <div class="paintball-kicker"><img src="/images/app/paintball.png" width="36" height="36" alt="">Private beta · Invite only</div>
+        <h2 class="card-title" id="paintball-title">Family Paintball</h2>
+        <p>Only invited parents can sign in. Installing Bodee Games doesn’t grant access.</p>
+        <div class="paintball-actions">
+          <a class="paintball-play" href="https://www.bodeebooks.com/play/family-paintball/" aria-label="Play Family Paintball"><span aria-hidden="true">▶</span> Play</a>
+          <a href="/family-paintball">Game details</a>
+        </div>
+      </div>
+    </section>
 
     <section id="deviceFilter" class="device-filter" aria-labelledby="deviceFilterTitle" hidden>
       <div class="device-filter-copy">
@@ -569,27 +594,6 @@
         </div>
       </a>
 
-      <!-- Family Paintball Showdown preview -->
-      <a href="family-paintball.html" class="game-card" id="card-family-paintball" data-mobile-support="ready" aria-label="Preview Family Paintball Showdown">
-        <div class="card-glow card-glow--paintball"></div>
-        <div class="card-art card-art--family-paintball">
-          <img src="images/family-paintball/gameplay-downtown.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Family Paintball Showdown gameplay in Downtown Lockdown">
-          <span class="card-capture-label">ACTUAL GAMEPLAY</span>
-        </div>
-        <div class="card-body">
-          <div class="card-badges">
-            <span class="badge badge--paintball">Family FPS</span>
-            <span class="badge badge--players">Up to 12 Players</span>
-            <span class="badge badge--soon">Coming Soon</span>
-          </div>
-          <h2 class="card-title">Family Paintball Showdown</h2>
-          <p class="card-desc">Team up across 10 colorful arenas, host private LAN matches, and battle smart bot squads in a family-friendly Windows paintball game.</p>
-          <div class="card-footer">
-            <span class="card-play-btn card-play-btn--paintball">See Preview ▶</span>
-          </div>
-        </div>
-      </a>
-
     </main>
 
     <details class="hub-wip">
@@ -755,6 +759,20 @@
       const pinCancelBtn = document.getElementById('pinCancelBtn');
 
       const welcomeEl = document.getElementById('hubWelcome');
+      // The shared timer floats over gameplay. Dock it next to the profile on the hub.
+      document.addEventListener('DOMContentLoaded', () => {
+        const timer = document.getElementById('kid-timer-btn');
+        if (!timer) return;
+        welcomeEl.after(timer);
+        timer.setAttribute('role', 'button');
+        timer.tabIndex = 0;
+        timer.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            timer.click();
+          }
+        });
+      });
       const welcomeAvatar = document.getElementById('welcomeAvatar');
       const welcomeName = document.getElementById('welcomeName');
 

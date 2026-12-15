@@ -1,0 +1,40 @@
+.games-install[hidden] { display: none; }
+.games-install, .games-help button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 10px 18px;
+  border: 1px solid #a79bfb;
+  background: #6040ce;
+  color: white;
+  font: 700 1rem/1.25 'Outfit', system-ui, sans-serif;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.games-install:hover, .games-help button:hover { background: #7051e3; }
+.games-install:target, .games-install:focus-visible, .games-help button:focus-visible {
+  outline: 3px solid #ffda72;
+  outline-offset: 3px;
+}
+.games-help {
+  margin: auto;
+  width: min(400px, 92vw);
+  max-height: 88dvh;
+  padding: 24px;
+  color: #f8f9ff;
+  background: #101b33;
+  border: 1px solid #425273;
+  border-radius: 22px;
+  font: 500 1rem/1.45 'Outfit', system-ui, sans-serif;
+  overscroll-behavior: contain;
+}
+.games-help::backdrop { background: #03081bd9; }
+.games-help img { border-radius: 15px; }
+.games-help h2 { margin: 10px 0; font: 800 1.55rem/1.15 'Outfit', system-ui, sans-serif; letter-spacing: normal; text-transform: none; }
+.games-help p { margin: 0; color: #c9d5eb; }
+.games-help ol { margin: 16px 0; padding-left: 22px; }
+.games-help li { margin: 8px 0; padding-left: 4px; }
+.games-help li::marker { color: #94efe2; font-weight: 700; }
+.games-help button { width: 100%; margin-top: 20px; }

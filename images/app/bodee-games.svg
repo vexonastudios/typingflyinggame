@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Bodee Games</title>
+  <defs>
+    <linearGradient id="sky" x2=".75" y2="1">
+      <stop stop-color="#8461ff"/><stop offset=".56" stop-color="#532bd1"/><stop offset="1" stop-color="#301572"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fffef7"/><stop offset="1" stop-color="#d8e4ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <path fill="#ffc958" d="M256 62 Q264 111 309 119 Q264 128 256 176 Q248 128 203 119 Q248 111 256 62"/>
+  <path fill="#2a136e" d="M72 320 98 197 Q118 136 223 191 L256 214 289 191 Q394 136 414 197 L440 320 Q464 438 380 406 L331 365 Q294 363 256 387 Q218 363 181 365 L132 406 Q48 438 72 320"/>
+  <path fill="#81eff1" d="M149 312 H363 V346 Q300 338 256 367 Q212 338 149 346Z"/>
+  <path fill="url(#paper)" d="M244 339 Q205 318 166 328 L121 373 Q61 414 73 321 L96 205 Q104 168 137 165 Q201 159 244 195Z M268 339 Q307 318 346 328 L391 373 Q451 414 439 321 L416 205 Q408 168 375 165 Q311 159 268 195Z"/>
+  <path stroke="#33197f" stroke-width="28" stroke-linecap="round" d="M161 217 V281 M129 249 H193"/>
+  <circle cx="335" cy="267" r="22" fill="#008d94"/>
+  <circle cx="377" cy="226" r="22" fill="#ff564d"/>
+</svg>

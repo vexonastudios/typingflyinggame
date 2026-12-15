@@ -34,16 +34,10 @@ body {
 
 /* ---- Layout ---- */
 .back-to-bodee {
-  position: absolute;
-  top: 24px;
-  left: 32px;
-  color: var(--muted);
+  color: #acb9d2;
   text-decoration: none;
   font-weight: 600;
-  font-size: 1.1rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  font-size: .85rem;
   transition: color 0.2s;
   z-index: 10;
 }
@@ -56,61 +50,52 @@ body {
   z-index: 1;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 48px 32px 64px;
+  padding: 28px 32px 64px;
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 28px;
 }
 
 /* ---- Header ---- */
 .hub-header {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  text-align: center;
+}
+.hub-header .hub-welcome {
+  min-height: 46px;
+  max-width: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hub-header #kid-timer-btn {
+  position: static;
+  z-index: auto;
+  border-width: 1px;
+  height: 46px;
 }
 
 .hub-logo {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
+  margin-right: auto;
 }
 
 .hub-logo-icon {
-  font-size: 3.5rem;
-  filter: drop-shadow(0 0 24px rgba(100,160,255,0.6));
-  animation: floatIcon 3.6s ease-in-out infinite;
-}
-
-@keyframes floatIcon {
-  0%,100% { transform: translateY(0); }
-  50%      { transform: translateY(-10px); }
-}
-
-.hub-eyebrow {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--accent-gold);
-  margin-bottom: 4px;
+  border-radius: 24%;
 }
 
 .hub-title {
-  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-size: clamp(1.6rem, 3.3vw, 2.5rem);
+  line-height: 1.05;
   font-weight: 900;
   letter-spacing: -0.03em;
   background: linear-gradient(135deg, #ffffff 10%, #88c0ff 60%, #c3b1ff 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-}
-
-.hub-subtitle {
-  font-size: 1.1rem;
-  color: var(--muted);
-  font-weight: 400;
 }
 
 /* ---- Game Grid ---- */
@@ -139,7 +124,7 @@ body {
   box-shadow: 0 4px 24px rgba(0,0,0,0.4);
 }
 
-.game-card:not(.game-card--locked):hover {
+a.game-card:not(.game-card--locked):hover {
   transform: translateY(-8px) scale(1.015);
   box-shadow: 0 20px 60px rgba(0,0,0,0.6);
 }
@@ -824,23 +809,77 @@ body {
   background-size: cover;
 }
 
-/* Family Paintball Showdown preview */
-.card-art--family-paintball {
-  background: #14252b;
-  isolation: isolate;
+/* First game and home-screen shortcut */
+.paintball-feature {
+  cursor: auto;
+  background: #06152d;
+  border-color: #335072;
 }
-.card-art--family-paintball img {
+.paintball-art {
   position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
+  right: 0;
+  width: min(100%, 850px);
   height: 100%;
-  display: block;
   object-fit: cover;
-  object-position: center 43%;
-  transition: transform .35s ease;
+  object-position: right 54%;
+  mask-image: linear-gradient(to right, transparent, black 35%);
 }
-.game-card:hover .card-art--family-paintball img { transform: scale(1.035); }
+.paintball-copy {
+  position: relative;
+  background: linear-gradient(90deg, #06152d 12%, #06152dbb 45%, transparent 68%);
+  padding: clamp(22px, 3vw, 38px);
+}
+.paintball-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  color: #80eadd;
+  letter-spacing: .14em;
+  font-size: .76rem;
+  font-weight: 800;
+}
+.paintball-copy .card-title {
+  font-size: clamp(2rem, 4vw, 3.65rem);
+  line-height: 1.05;
+  color: #fff6df;
+  margin: 12px 0;
+}
+.paintball-copy p {
+  max-width: min(380px, 48%);
+  line-height: 1.45;
+  color: #d5e5f5;
+}
+.paintball-actions {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.paintball-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: white;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.paintball-actions .paintball-play {
+  color: #031d29;
+  background: #75e8d2;
+  text-decoration: none;
+  font-size: 1.125rem;
+  gap: 10px;
+  font-weight: 800;
+  padding: 0 32px;
+  border-radius: 14px;
+}
+.paintball-play:hover { background: #a7fff0; }
+.paintball-actions a:focus-visible {
+  outline: 3px solid #ffda72;
+  outline-offset: 4px;
+}
 .card-capture-label {
   position: absolute;
   z-index: 3;
@@ -1687,10 +1726,34 @@ body {
 }
 
 /* ---- Responsive ---- */
+@media (max-width: 740px) {
+  .hub-layout { padding: 16px 14px 48px; gap: 16px; }
+  .hub-logo { gap: 10px; width: 100%; }
+  .hub-header { gap: 10px; }
+  .hub-header #kid-timer-btn, .hub-header .hub-welcome {
+    flex: 1;
+    justify-content: center;
+    font-size: .9rem;
+  }
+  .hub-header #kid-timer-btn { padding: 0 6px; }
+  .hub-logo-icon { width: 46px; height: 46px; }
+  .hub-header .games-install { width: 100%; order: 1; }
+  .hub-header .hub-welcome { padding: 6px 10px; gap: 5px; }
+  .hub-header .welcome-name { max-width: 18vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .paintball-art { height: 235px; object-position: 90% center; mask-image: none; }
+  .paintball-copy {
+    padding: 145px 20px 20px;
+    background: linear-gradient(transparent 65px, #06152d 235px);
+  }
+  .paintball-copy p { max-width: 100%; }
+  .paintball-copy .card-title { margin: 7px 0; }
+  .paintball-actions { margin-top: 14px; }
+}
+@media (max-width: 370px) {
+  .paintball-actions .paintball-play { padding: 0 22px; }
+}
 @media (max-width: 600px) {
-  .hub-layout { padding: 28px 16px 48px; gap: 32px; }
   .hub-grid   { grid-template-columns: 1fr; }
-  .hub-logo   { flex-direction: column; gap: 10px; text-align: center; }
   .game-card--featured { grid-column: 1; }
 
   .device-filter {

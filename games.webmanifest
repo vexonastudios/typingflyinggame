@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Bodee Games",
+  "short_name": "Bodee Games",
+  "description": "Pick a game to play together. The Family Paintball browser beta is invite-only.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#060c1a",
+  "theme_color": "#060c1a",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "/images/app/games-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/images/app/games-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/images/app/games-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Family Paintball · Private beta",
+      "short_name": "Paintball",
+      "description": "Family Paintball private beta for invited parents",
+      "url": "/family-paintball",
+      "icons": [{ "src": "/images/app/paintball.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
