@@ -880,6 +880,33 @@ a.game-card:not(.game-card--locked):hover {
   outline: 3px solid #ffda72;
   outline-offset: 4px;
 }
+#card-bodee-bikes {
+  background: #082326;
+  border-color: #326060;
+}
+#card-bodee-bikes .paintball-art {
+  width: 69%;
+  height: 120%;
+  top: -4%;
+  object-position: 50% 53%;
+}
+#card-bodee-bikes .paintball-copy {
+  background: linear-gradient(90deg, #082326 22%, #082326eb 34%, transparent 61%);
+}
+#card-bodee-bikes .paintball-kicker { color: #a6e5cd; }
+#bikes-title img { display: block; width: min(360px, 44%); height: auto; }
+#card-bodee-bikes .paintball-actions { gap: 12px; }
+#card-bodee-bikes .paintball-play { background: #c9ff72; color: #0c2729; }
+#card-bodee-bikes .paintball-play:hover { background: #deffa9; }
+.paintball-actions .bikes-race {
+  padding: 0 20px;
+  background: #164143;
+  border: 1px solid #86bfae;
+  border-radius: 14px;
+  text-decoration: none;
+  font-weight: 700;
+}
+.bikes-race:hover { background: #235e5c; }
 .card-capture-label {
   position: absolute;
   z-index: 3;
@@ -1749,6 +1776,18 @@ a.game-card:not(.game-card--locked):hover {
     padding-top: clamp(170px, 46vw, 200px);
     background: linear-gradient(transparent 100px, #06152d 230px);
   }
+  #card-bodee-bikes .paintball-art {
+    width: 100%;
+    height: 265px;
+    top: -15px;
+    object-position: center;
+  }
+  #card-bodee-bikes .paintball-copy {
+    padding-top: 186px;
+    background: linear-gradient(transparent 118px, #082326 222px);
+  }
+  #bikes-title img { width: min(300px, 95%); }
+  #card-bodee-bikes .paintball-actions a { justify-content: center; padding: 0 12px; flex: 1; white-space: nowrap; }
   .paintball-copy p { max-width: 100%; }
   .paintball-copy .card-title { margin: 7px 0; }
   .paintball-actions { margin-top: 14px; }
@@ -1757,6 +1796,10 @@ a.game-card:not(.game-card--locked):hover {
   .paintball-actions .paintball-play { padding: 0 22px; }
 }
 @media (max-width: 600px) {
+  /* Keep the fixed feedback bubble clear of both race links as the page scrolls. */
+  #card-bodee-bikes .paintball-actions { margin-right: 30px; gap: 8px; }
+  #card-bodee-bikes .paintball-actions a { padding-inline: 6px; }
+  #card-bodee-bikes .paintball-actions .paintball-play { flex: .75; gap: 5px; }
   .hub-grid   { grid-template-columns: 1fr; }
   .game-card--featured { grid-column: 1; }
 

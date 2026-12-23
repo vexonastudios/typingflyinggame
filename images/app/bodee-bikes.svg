@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 426 82" fill="#fff9e8" role="img" aria-label="Bodee Bikes">
+<title>Bodee Bikes</title>
+<defs>
+  <path id="b" fill-rule="evenodd" d="M0 0H27L35 8V22L30 27L35 32V46L27 54H0ZM12 10V22H23V10ZM12 32V44H23V32Z"/>
+  <path id="e" d="M0 0H31V10H12V22H29V32H12V44H31V54H0Z"/>
+</defs>
+<g transform="translate(16 14) skewX(-10)">
+  <use href="#b"/>
+  <path transform="translate(40)" fill-rule="evenodd" d="M0 9L9 0H30L39 9V45L30 54H9L0 45ZM12 13V41L15 44H24L27 41V13L24 10H15Z"/>
+  <path transform="translate(85)" fill-rule="evenodd" d="M0 0H26L36 10V44L26 54H0ZM12 10V44H20L24 40V14L20 10Z"/>
+  <use href="#e" x="127"/><use href="#e" x="163"/>
+  <path fill="#c9ff72" d="M217-10H397L406-1V55L397 64H208V-1Z"/>
+  <g fill="#0c2729">
+    <use href="#b" x="221"/>
+    <path d="M262 0H274V54H262ZM281 0H293V22L306 0H320L303 26L320 54H305L293 32V54H281Z"/>
+    <use href="#e" x="323"/>
+    <path transform="translate(359)" d="M0 8L8 0H34V10H12V21H26L34 29V46L26 54H0V44H22V32H8L0 24Z"/>
+  </g>
+</g></svg>
