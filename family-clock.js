@@ -114,7 +114,7 @@
     }
   }
 
-  function render(player, offline) {
+  function render(player, offline, reconnect = false) {
     const timer = document.getElementById('kid-timer-btn');
     const overlay = document.getElementById('timer-main-overlay');
     if (family.connected) {
@@ -141,7 +141,16 @@
       offline: 'Could not verify game time. Check your connection and try again.',
       ended: 'This game has ended. Check your remaining time or ask a parent.',
     }[new URLSearchParams(location.search).get('game')];
-    if (offline && previous) {
+    if (reconnect || offline) {
+      set('welcomeName', 'Player');
+      document.getElementById('familyResults').hidden = true;
+      set('familyLink', 'Connect a browser →');
+    }
+    if (reconnect) {
+      set('familyTitle', 'Ask a parent to reconnect');
+      set('familyHint', 'This browser needs a family profile before you can play. Your parent can use a device code or sign in here.');
+    }
+    else if (offline) {
       set('familyTitle', 'Game time unavailable');
       set('familyHint', 'Reconnect to check your family’s time before playing.');
     }
@@ -156,36 +165,37 @@
     verifying = true;
     const version = generation;
     pause(true);
-    let paired = !!previous;
     try {
       if (releasing) {
         await releasing;
         if (version !== generation) return;
         releasing = undefined;
       }
-      const { player } = await call('player').catch(error => {
-        // A revoked browser must drop the old profile. Do not treat a network
-        // failure as a disconnect or a way around the family clock.
-        if (error.message === '401' && hub) return { player: null };
+      const { player, disconnected, revoked } = await call('player').catch(error => {
+        if (error.message === '401') return { player: null, revoked: true };
         throw error;
       });
       if (version !== generation) return;
-      paired ||= player !== null;
-      if (player && !/^[0-9a-f]{32}$/.test(player.key)) throw new Error();
-      const key = player?.key || '';
+      if (player !== null && (!player || !/^[0-9a-f]{32}$/.test(player.key))) throw new Error();
+      // Only an explicit, parent-approved release on this browser clears the
+      // managed marker. Expiry, revocation and missing cookies never do.
+      const reconnect = !player && (revoked || (!!previous && disconnected !== true));
+      const key = player?.key || (reconnect ? 'reconnect' : '');
       if (key !== previous) {
         if (!storage) throw new Error();
         if (key) storage.setItem(marker, key);
         else storage.removeItem(marker);
         stopped = true;
         finish();
-        location.reload();
+        if (reconnect && !hub) location.replace('/?game=reconnect');
+        else location.reload();
         return;
       }
+      if (reconnect && !hub) return close('reconnect');
       family.profile = player && { name: player.name, id: 'family_' + key, avatar: '🎮' };
       await ready;
       if (generation !== version) return;
-      render(player, false);
+      render(player, false, reconnect);
       if (hub && player?.progress) void window.FamilyRecords?.showSummary(key);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
@@ -195,9 +205,10 @@
       }
       if (!receipt) await tick(version);
       else pause(false);
-    } catch (error) {
+    } catch {
       if (generation !== version) return;
-      if (!hub && (paired || error.message === '401')) return close('offline');
+      // An unverified first visit may be a newly connected child.
+      if (!hub) return close('offline');
       await ready;
       render(null, true);
       pause(false);

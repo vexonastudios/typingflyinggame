@@ -7,7 +7,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, wait}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, wait}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
   const elements={};
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
@@ -28,12 +28,12 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
       if (wait) await wait(body.action);
       if (offline) throw Error('offline');
       if (revoked) return new Response(null,{status:401});
-      if (body.action==='player') return Response.json({player:status});
+      if (body.action==='player') return Response.json({player:status,disconnected});
       if (busy) return new Response('',{status:409});
       return Response.json({id:'receipt',remainingSeconds:grant});
     },
   });
-  return {calls,timers,events,root,redirects,document,elements};
+  return {calls,timers,events,root,redirects,document,elements,marker:()=>previous};
 }
 
 test('each browser game loads the family check before local timer and player selection',()=>{
@@ -128,9 +128,32 @@ test('revocation unloads the selected player, while a lost connection keeps the 
   const offline=fixture({hub:true,offline:true});
   await flush();
   assert.deepEqual(hub.redirects,['reload']);
-  assert.deepEqual(game.redirects,['/?game=offline']);
+  assert.deepEqual(game.redirects,['/?game=reconnect']);
+  assert.equal(hub.marker(),'reconnect');
   assert.deepEqual(offline.redirects,[]);
   assert.equal(offline.elements.familyTitle.textContent,'Game time unavailable');
+});
+
+test('a missing cookie never turns a managed browser into a guest, even on a direct game link',async()=>{
+  const expired=fixture({status:null});
+  const repeat=fixture({previous:'reconnect',status:null});
+  const hub=fixture({previous:'reconnect',status:null,hub:true});
+  const firstLoad=fixture({previous:'',offline:true});
+  const released=fixture({previous:'reconnect',status:null,disconnected:true});
+  const visitor=fixture({previous:'',status:null});
+  await flush();
+  for (const f of [expired,repeat]) {
+    assert.equal(f.root.inert,true);
+    assert.equal(f.marker(),'reconnect');
+    assert.deepEqual(f.redirects,['/?game=reconnect']);
+    assert.deepEqual(f.calls,[{action:'player'}]);
+  }
+  assert.deepEqual(hub.redirects,[]);
+  assert.match(hub.elements.familyTitle.textContent,/reconnect/);
+  assert.deepEqual(firstLoad.redirects,['/?game=offline']);
+  assert.equal(released.marker(),'');
+  assert.deepEqual(released.redirects,['reload']);
+  assert.equal(visitor.root.inert,false);
 });
 
 for (const delay of ['finish','start','renew']) {
