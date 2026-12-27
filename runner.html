@@ -1,15 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-ZTP50MJ7CX"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-
-    gtag('config', 'G-ZTP50MJ7CX');
-  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,13 +11,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="runner.css?v=campaign18">
+  <link rel="stylesheet" href="runner.css?v=campaign19">
   <link rel="stylesheet" href="runner-refresh.css?v=1.0">
   <link rel="stylesheet" href="play-timer.css">
   <script src="family-clock.js"></script>
+  <script src="family-records.js"></script>
   <script src="profile-manager.js"></script>
   <script src="play-timer.js"></script>
-  <script defer src="https://www.bodeebooks.com/bodee-analytics.js"></script>
 </head>
 <body>
 
@@ -102,6 +93,7 @@
               </div>
             </fieldset>
           </div>
+          <button id="orchardOutfit" class="diff-opt" type="button" aria-pressed="false" hidden>Wear Orchard outfit</button>
           <button id="startMissionBtn" class="start-btn"><i data-lucide="play"></i><span>Start Harvest</span></button>
           <button id="setupControlsBtn" class="controls-link"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
@@ -161,6 +153,6 @@
   </dialog>
   <script src="broadside-game/vendor/lucide.min.js"></script>
   <script src="runner-art.js?v=1.0"></script>
-  <script src="runner.js?v=campaign18"></script>
+  <script src="runner.js?v=campaign19"></script>
 </body>
 </html>

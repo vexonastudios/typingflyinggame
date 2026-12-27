@@ -360,3 +360,14 @@ test('pause and the family timer stop simulation and clear accumulated time', ()
   assert.equal(steps, 0);
   assert.equal(game.accumulator, 0);
 });
+
+test('the optional outfit is visual only and disappears when access ends',()=>{
+  const { game, context }=harness();
+  game.orchard=true;
+  assert.equal(game._selectedCosmetic().id,'classic');
+  context.window.FamilyRecords={hasOutfit:()=>true};
+  assert.equal(game._selectedCosmetic().id,'orchard');
+  context.window.FamilyRecords={hasOutfit:()=>false};
+  assert.equal(game._selectedCosmetic().id,'classic');
+  assert.equal(game.progress.maxLevelCleared,0);
+});

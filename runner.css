@@ -917,3 +917,6 @@ body.mobile-mode #mobileGamepad {
   border-color: rgba(251,191,36,0.8);
 }
 
+#orchardOutfit[hidden] { display: none; }
+#orchardOutfit { font: inherit; color: #e2e8f0; margin-inline: auto; }
+#orchardOutfit[aria-pressed="true"] { border-color: #86efac; background: #065f46; }

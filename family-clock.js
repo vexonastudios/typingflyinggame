@@ -130,7 +130,12 @@
     pause(true);
     let paired = !!previous;
     try {
-      const { player } = await call('player');
+      const { player } = await call('player').catch(error => {
+        // A revoked browser must drop the old profile. Do not treat a network
+        // failure as a disconnect or a way around the family clock.
+        if (error.message === '401' && hub) return { player: null };
+        throw error;
+      });
       if (version !== generation) return;
       paired ||= player !== null;
       if (player && !/^[0-9a-f]{32}$/.test(player.key)) throw new Error();
@@ -150,6 +155,10 @@
       render(player, false);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
+      if (window.FamilyRecords) {
+        window.FamilyRecords.setOutfit(player.orchardOutfit === true);
+        if (player.progress) void window.FamilyRecords.connect(key);
+      }
       if (!receipt) await tick(version);
       else pause(false);
     } catch (error) {

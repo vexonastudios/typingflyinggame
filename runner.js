@@ -3,7 +3,10 @@
 // ─────────────────────────────────────────────────────────────
 // Audio Engine
 // ─────────────────────────────────────────────────────────────
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const audioCtx = (() => {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  try { return Context ? new Context() : null; } catch { return null; }
+})();
 const RUNNER_SFX = {
   jump: 'sounds/runner-jump.mp3',
   land: 'sounds/runner-land.mp3',
@@ -37,7 +40,7 @@ const Sfx = {
     Sfx.samplesReady = true;
   },
   resume: () => {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx?.state === 'suspended') void audioCtx.resume().catch(() => {});
     Sfx.initSamples();
   },
   playSample: (name, fallback, vol = 0.7, rate = 1) => {
@@ -58,6 +61,7 @@ const Sfx = {
   playTone: (freq, type, dur, vol = 0.1, detune = 0) => {
     try {
       Sfx.resume();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = type;
@@ -291,6 +295,11 @@ const MAX_LEVEL = CAMPAIGN_LEVELS.length;
 
 const PROGRESS_STORAGE_KEY_BASE = 'harvestDashProgressV1';
 function _getProgressKey() { return typeof ProfileManager !== 'undefined' ? ProfileManager.getKey(PROGRESS_STORAGE_KEY_BASE) : PROGRESS_STORAGE_KEY_BASE; }
+// A cosmetic-only extra. It never changes level access, speed or rewards.
+const ORCHARD_LOOK = {
+  id: 'orchard', name: 'Orchard',
+  colors: { cap: '#be123c', capDark: '#881337', hat: '#166534', hatLight: '#86efac', shirt: '#fef3c7', overalls: '#065f46', trim: '#bbf7d0', badge: '#fb7185' }
+};
 const COSMETIC_LOOKS = [
   {
     id: 'classic',
@@ -707,6 +716,23 @@ class WordRunner {
     this.gameplayDifficulty = 'Adventure';
     this.playerCount = 1;
     this.progress = this._loadProgress();
+    const outfit = document.getElementById('orchardOutfit');
+    outfit?.addEventListener('click', () => {
+      if (!window.FamilyRecords?.hasOutfit()) return;
+      this.orchard = !this.orchard;
+      outfit.setAttribute('aria-pressed', String(this.orchard));
+      outfit.textContent = this.orchard ? 'Orchard outfit on' : 'Wear Orchard outfit';
+    });
+    window.FamilyRecords?.receive((item, amount) => {
+      if (item !== 'harvest' || amount > MAX_LEVEL || amount <= this.progress.maxLevelCleared) return;
+      this.progress.maxLevelCleared = amount;
+      this._saveProgress();
+      if (this.state === 'setup') {
+        this.selectedLevel = Math.min(MAX_LEVEL, amount + 1);
+        this._renderProgressPanels();
+        this._syncSetup();
+      }
+    });
     this.selectedLevel = Math.min(MAX_LEVEL, this.progress.maxLevelCleared + 1);
     this.paused = false;
     this.accumulator = 0;
@@ -759,7 +785,7 @@ class WordRunner {
 
 
   _selectedCosmetic() {
-    return COSMETIC_LOOKS[0];
+    return this.orchard && window.FamilyRecords?.hasOutfit() ? ORCHARD_LOOK : COSMETIC_LOOKS[0];
   }
 
   _recordLevelClear(stage, timeBonus) {
@@ -775,6 +801,7 @@ class WordRunner {
       bestTimeBonus: Math.max(prior.bestTimeBonus || 0, timeBonus)
     };
     this._saveProgress();
+    void window.FamilyRecords?.save('harvest', level);
     this._renderProgressPanels();
   }
 

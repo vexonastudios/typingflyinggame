@@ -7,7 +7,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
   const elements={};
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
@@ -26,6 +26,7 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
       const body=JSON.parse(init.body);
       calls.push(body);
       if (offline) throw Error('offline');
+      if (revoked) return new Response(null,{status:401});
       if (body.action==='player') return Response.json({player:status});
       if (busy) return new Response('',{status:409});
       return Response.json({id:'receipt',remainingSeconds:grant});
@@ -118,4 +119,15 @@ test('a background hub shows exact balances without spending time or trusting th
   const guest=fixture({hub:true,previous:'',status:null});
   await flush();
   assert.equal(guest.timers.length,0);
+});
+
+test('revocation unloads the selected player, while a lost connection keeps the clock locked',async()=>{
+  const hub=fixture({hub:true,revoked:true});
+  const game=fixture({revoked:true});
+  const offline=fixture({hub:true,offline:true});
+  await flush();
+  assert.deepEqual(hub.redirects,['reload']);
+  assert.deepEqual(game.redirects,['/?game=offline']);
+  assert.deepEqual(offline.redirects,[]);
+  assert.equal(offline.elements.familyTitle.textContent,'Game time unavailable');
 });

@@ -1,6 +1,7 @@
 (() => {
   'use strict';
 
+  const recordKey = key => typeof ProfileManager === 'undefined' ? key : ProfileManager.getKey(key);
   const $ = id => document.getElementById(id);
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const lerp = (a, b, amount) => a + (b - a) * amount;
@@ -240,6 +241,12 @@
       this.milestoneTimer = 0;
       this.landingMarks = [];
 
+      window.FamilyRecords?.receive((item, amount) => {
+        if (!/^fence-(discipline|derby|targets)-(rookie|allstar|legend)-[12]$/.test(item)) return;
+        const key = recordKey('fence-busters-v2-' + item.slice(6));
+        if (amount > Number(localStorage.getItem(key) || 0)) localStorage.setItem(key, String(amount));
+        this._updateBestRecord();
+      });
       this._bindUi();
       this._resize();
       this._refreshSetup();
@@ -317,14 +324,14 @@
     }
 
     _recordKey() {
-      return `fence-busters-v2-${this.event}-${this.difficulty}-${this.playerCount}`;
+      return recordKey(`fence-busters-v2-${this.event}-${this.difficulty}-${this.playerCount}`);
     }
 
     _updateBestRecord() {
       const best = Number(localStorage.getItem(this._recordKey()) || 0);
       let career = {};
       try {
-        career = JSON.parse(localStorage.getItem('fence-busters-career-v1') || '{}');
+        career = JSON.parse(localStorage.getItem(recordKey('fence-busters-career-v1')) || '{}');
       } catch (error) {
         career = {};
       }
@@ -756,6 +763,7 @@
       if (topScore > previousBest) localStorage.setItem(this._recordKey(), String(topScore));
       this._updateBestRecord();
       this._saveCareer(leader);
+      if (topScore > 0) void window.FamilyRecords?.save(['fence', this.event, this.difficulty, this.playerCount].join('-'), topScore);
 
       const performance = this._performanceFor(leader);
       $('performanceGrade').textContent = performance.grade;
@@ -811,7 +819,7 @@
     }
 
     _saveCareer(player) {
-      const key = 'fence-busters-career-v1';
+      const key = recordKey('fence-busters-career-v1');
       let career = { games: 0, homeRuns: 0, targets: 0, bestDistance: 0, highScore: 0 };
       try {
         career = { ...career, ...JSON.parse(localStorage.getItem(key) || '{}') };
