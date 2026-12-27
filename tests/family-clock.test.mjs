@@ -7,15 +7,16 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({previous=key, status=player, grant=45, offline=false, busy=false}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
-  const location = {pathname:'/connect4',origin:'https://games.bodeebooks.com',
+  const elements={};
+  const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
     replace:path=>redirects.push(path),reload:()=>redirects.push('reload')};
   const listen = (name,cb)=>{events[name]=cb;};
   const storage = {getItem:()=>previous,setItem:(_,value)=>{previous=value;},removeItem:()=>{previous='';}};
-  const document={readyState:'complete',documentElement:root,getElementById:()=>null,addEventListener:listen};
+  const document={readyState:'complete',documentElement:root,querySelectorAll:()=>[],getElementById:id=>hub?(elements[id]??={remove(){}}):null,addEventListener:listen};
   vm.runInNewContext(source,{
-    location,localStorage:storage,AbortSignal,window:{addEventListener:listen},
+    location,localStorage:storage,AbortSignal,URLSearchParams,window:{addEventListener:listen,cookieStore:{addEventListener:listen},setInterval(fn){events.poll=fn;}},
     document,
     setTimeout(fn,ms){const t={fn,ms};timers.push(t);return t;},
     clearTimeout(t){if(t)t.canceled=true;},
@@ -30,7 +31,7 @@ function fixture({previous=key, status=player, grant=45, offline=false, busy=fal
       return Response.json({id:'receipt',remainingSeconds:grant});
     },
   });
-  return {calls,timers,events,root,redirects,document};
+  return {calls,timers,events,root,redirects,document,elements};
 }
 
 test('each browser game loads the family check before local timer and player selection',()=>{
@@ -91,4 +92,30 @@ test('a hidden tab stops spending minutes and rechecks its player on return',asy
   f.events.visibilitychange();
   await flush();
   assert.deepEqual(f.calls.slice(-2).map(c=>c.action),['player','start']);
+});
+
+test('a background hub shows exact balances without spending time or trusting the notice',async()=>{
+  const status={...player,remainingSeconds:86};
+  const f=fixture({hub:true,status});
+  await flush();
+  const title=()=>f.elements.familyTitle.textContent;
+  assert.equal(title(),'Alex · 1m 26s left today');
+  f.document.hidden=true;
+  f.events.visibilitychange();
+  f.document.cookie='other=1';
+  f.events.change();
+  assert.equal(f.calls.length,1);
+  for(const [seconds,label] of [[59,'59s'],[65,'1m 05s'],[0,'0 min'],[120,'2 min']]){
+    status.remainingSeconds=seconds;
+    status.allowed=seconds>0;
+    f.document.cookie='other=1; __Secure-bb-game-update=untrusted-'+seconds;
+    if(seconds!==0) f.events.change();
+    f.events.poll();
+    await flush();
+    assert.equal(title(),'Alex · '+label+' left today');
+  }
+  assert.deepEqual(f.calls.map(c=>c.action),Array(5).fill('player'));
+  const guest=fixture({hub:true,previous:'',status:null});
+  await flush();
+  assert.equal(guest.timers.length,0);
 });

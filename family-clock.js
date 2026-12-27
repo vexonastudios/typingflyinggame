@@ -15,7 +15,25 @@
   const ready = document.readyState === 'loading' ?
     new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve();
   let receipt, timer, expiry, verifying, generation = 0, stopped = false;
-  let recheck = false;
+  let recheck = false, poll;
+  const clockNotice = '__Secure-bb-game-update=';
+  function notice() {
+    try { return document.cookie?.split('; ').find(item => item.startsWith(clockNotice)) || ''; }
+    catch { return ''; }
+  }
+  let lastNotice = hub && notice();
+  function changed() {
+    const next = notice();
+    if (next === lastNotice) return;
+    lastNotice = next;
+    if (next) void verify();
+  }
+  function balance(seconds) {
+    const whole = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(whole / 60), rest = whole % 60;
+    if (!rest) return minutes + ' min';
+    return minutes ? minutes + 'm ' + String(rest).padStart(2, '0') + 's' : rest + 's';
+  }
   const endpoint = 'https://www.bodeebooks.com/api/family-game-profile/';
   async function call(action, id) {
     const response = await fetch(endpoint, {
@@ -37,6 +55,7 @@
     ++generation;
     clearTimeout(timer);
     clearTimeout(expiry);
+    clearTimeout(poll);
     if (receipt) void call('finish', receipt).catch(() => {});
     receipt = undefined;
   }
@@ -84,7 +103,7 @@
     if (player) {
       set('welcomeName', player.name);
       set('welcomeAvatar', '🎮');
-      set('familyTitle', player.name + ' · ' + Math.ceil(player.remainingSeconds / 60) + ' min left today');
+      set('familyTitle', player.name + ' · ' + balance(player.remainingSeconds) + ' left today');
       set('familyHint', player.allowed ? 'Your games share this time. Select your name to change players.' :
         'Game time is paused or used up. A parent can check your settings.');
       set('familyLink', 'Manage family →');
@@ -94,13 +113,17 @@
       offline: 'Could not verify game time. Check your connection and try again.',
       ended: 'This game has ended. Check your remaining time or ask a parent.',
     }[new URLSearchParams(location.search).get('game')];
-    if (offline && previous) set('familyHint', 'Reconnect to check your family’s time before playing.');
+    if (offline && previous) {
+      set('familyTitle', 'Game time unavailable');
+      set('familyHint', 'Reconnect to check your family’s time before playing.');
+    }
     else if (message) set('familyHint', message);
     if (message) history.replaceState(null, '', '/');
   }
 
   async function verify() {
-    if (stopped || document.hidden) return;
+    if (stopped || (!hub && document.hidden)) return;
+    clearTimeout(poll);
     if (verifying) { recheck = true; return; }
     verifying = true;
     const version = generation;
@@ -116,6 +139,7 @@
         if (!storage) throw new Error();
         if (key) storage.setItem(marker, key);
         else storage.removeItem(marker);
+        stopped = true;
         finish();
         location.reload();
         return;
@@ -137,12 +161,26 @@
     } finally {
       verifying = false;
       if (recheck) { recheck = false; void verify(); }
+      else if (hub && previous && !document.hidden && version === generation) {
+        // Other devices cannot send a browser notice. Read the server periodically
+        // only for visible, paired hubs. This never starts or renews play.
+        poll = setTimeout(() => { if (!document.hidden) void verify(); }, 30000);
+      }
     }
+  }
+  if (hub) {
+    // A change is a reason to ask the server, never a source of minutes.
+    if (window.cookieStore) window.cookieStore.addEventListener('change', changed);
+    window.setInterval(changed, 2000);
+    window.addEventListener('focus', () => { if (!document.hidden) void verify(); });
+    window.addEventListener('online', () => void verify());
   }
   window.addEventListener('pagehide', () => { pause(true); finish(); });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   window.addEventListener('storage', e => {
     if ((e.key === marker && e.newValue !== previous) || (e.key === null && previous)) {
+      if (stopped) return;
+      stopped = true;
       pause(true);
       finish();
       location.reload();
@@ -151,6 +189,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void verify();
     else if (!hub) { pause(true); finish(); }
+    else clearTimeout(poll);
   });
   pause(true);
   void verify();
