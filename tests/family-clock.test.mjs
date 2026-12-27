@@ -7,7 +7,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, wait}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
   const elements={};
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
@@ -25,6 +25,7 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
       assert.equal(init.credentials,'include');
       const body=JSON.parse(init.body);
       calls.push(body);
+      if (wait) await wait(body.action);
       if (offline) throw Error('offline');
       if (revoked) return new Response(null,{status:401});
       if (body.action==='player') return Response.json({player:status});
@@ -131,3 +132,32 @@ test('revocation unloads the selected player, while a lost connection keeps the 
   assert.deepEqual(offline.redirects,[]);
   assert.equal(offline.elements.familyTitle.textContent,'Game time unavailable');
 });
+
+for (const delay of ['finish','start','renew']) {
+  test('switching away during '+delay+' releases old time before reopening', async () => {
+    let resume;
+    const gate = new Promise(resolve => { resume=resolve; });
+    const f=fixture({wait: action => action===delay ? gate : undefined});
+    await flush();
+    if (delay === 'renew') {
+      void f.timers.find(t=>t.ms===15000).fn();
+      await flush();
+    }
+    f.document.hidden=true;
+    f.events.visibilitychange();
+    f.document.hidden=false;
+    f.events.visibilitychange();
+    await flush();
+    if (delay!=='renew') {
+      assert.equal(f.root.inert,true);
+      assert.equal(f.calls.filter(c=>c.action==='start').length,1);
+    }
+    resume();
+    await flush();
+    assert.equal(f.calls.filter(c=>c.action==='finish').length,1);
+    assert.equal(f.calls.filter(c=>c.action==='start').length,2);
+    assert.equal(f.root.inert,false);
+    assert.deepEqual(f.redirects,[]);
+    assert.equal(f.timers.filter(t=>!t.canceled&&t.ms===15000).length,1);
+  });
+}

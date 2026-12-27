@@ -7,7 +7,11 @@ const $ = id => document.getElementById(id);
 // ─────────────────────────────────────────────────────────────
 function playSound(type) {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!window.audioCtx) window.audioCtx = new AudioContext();
+  if (!AudioContext) return;
+  if (!window.audioCtx) {
+    try { window.audioCtx = new AudioContext(); }
+    catch { return; } // Sound may be unavailable on a school device.
+  }
   if (window.audioCtx.state === 'suspended') window.audioCtx.resume();
   
   const ctx = window.audioCtx;
@@ -123,6 +127,7 @@ let state = {
 $('btn-launch').addEventListener('click', startGame);
 $('btn-replay').addEventListener('click', startGame);
 $('btn-exit-game').addEventListener('click', () => {
+  clearInterval(state.rivalInterval);
   $('screen-game').classList.remove('active');
   $('screen-setup').classList.add('active');
 });
@@ -425,6 +430,8 @@ function startRivalAI() {
   state.rivalInterval = setInterval(() => {
     if (state.rivalWon) { clearInterval(state.rivalInterval); return; }
 
+    // Keep the UFO in place while Chrome has paused this player's game clock.
+    if (document.hidden || document.documentElement.inert) return;
     state.rivalProgress++;
     const target = state.targetCount > 0 ? state.targetCount : 999;
     const maxH = window.innerHeight - 160;

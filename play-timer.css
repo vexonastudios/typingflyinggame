@@ -1,5 +1,28 @@
 /* play-timer.css */
 
+dialog.family-clock-status {
+  visibility: visible;
+  margin: auto;
+  max-width: calc(100vw - 3rem);
+  padding: 1.5rem 2rem;
+  border: 1px solid #365479;
+  border-radius: 1.25rem;
+  background: #101d35;
+  color: #f0f6ff;
+  text-align: center;
+  font: 600 1.05rem/1.5 system-ui, sans-serif;
+}
+dialog.family-clock-status::backdrop { background: #060c1a; }
+dialog.family-clock-status p { margin: 0 0 .85rem; }
+dialog.family-clock-status a {
+  display: inline-block;
+  color: #74ebd4;
+  padding: .5rem;
+  border-radius: .5rem;
+  font-size: .94rem;
+  text-underline-offset: .22em;
+}
+
 /* Floating time display button */
 #kid-timer-btn {
   position: fixed;

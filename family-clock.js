@@ -16,7 +16,7 @@
   const ready = document.readyState === 'loading' ?
     new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve();
   let receipt, timer, expiry, verifying, generation = 0, stopped = false;
-  let recheck = false, poll;
+  let recheck = false, poll, releasing, statusDialog;
   const clockNotice = '__Secure-bb-game-update=';
   function notice() {
     try { return document.cookie?.split('; ').find(item => item.startsWith(clockNotice)) || ''; }
@@ -47,17 +47,43 @@
     return response.json();
   }
 
+  // A native modal remains accessible even while the game itself is inert.
+  function showStatus() {
+    if (!root.inert || !document.body) return;
+    if (!statusDialog) {
+      statusDialog = document.createElement('dialog');
+      statusDialog.className = 'family-clock-status';
+      statusDialog.setAttribute('aria-label', 'Game time');
+      statusDialog.addEventListener('cancel', event => event.preventDefault());
+      const message = document.createElement('p');
+      message.setAttribute('role', 'status');
+      const home = document.createElement('a');
+      home.href = '/';
+      home.textContent = 'Back to Game Hub';
+      statusDialog.append(message, home);
+      document.body.append(statusDialog);
+    }
+    statusDialog.firstChild.textContent = stopped ? 'Returning to Game Hub…' :
+      previous ? 'Checking game time…' : 'Opening game…';
+    if (!statusDialog.open) statusDialog.showModal();
+  }
   function pause(value) {
     if (hub) return;
     root.inert = value;
     root.style.visibility = value ? 'hidden' : '';
+    if (value) void ready.then(showStatus);
+    else statusDialog?.close();
+  }
+  function release(id) {
+    // A quick tab switch can otherwise race the old receipt against the new start.
+    releasing = call('finish', id).catch(() => {});
   }
   function finish() {
     ++generation;
     clearTimeout(timer);
     clearTimeout(expiry);
     clearTimeout(poll);
-    if (receipt) void call('finish', receipt).catch(() => {});
+    if (receipt) release(receipt);
     receipt = undefined;
   }
   function close(reason) {
@@ -70,9 +96,10 @@
   async function tick(version) {
     try {
       const started = Date.now();
-      const grant = await call(receipt ? 'renew' : 'start', receipt);
+      const renewing = !!receipt;
+      const grant = await call(renewing ? 'renew' : 'start', receipt);
       if (generation !== version || stopped) {
-        if (grant.id) void call('finish', grant.id).catch(() => {});
+        if (!renewing && grant.id) release(grant.id);
         return;
       }
       const ms = Math.min(45, grant.remainingSeconds) * 1000 - (Date.now() - started);
@@ -131,6 +158,11 @@
     pause(true);
     let paired = !!previous;
     try {
+      if (releasing) {
+        await releasing;
+        if (version !== generation) return;
+        releasing = undefined;
+      }
       const { player } = await call('player').catch(error => {
         // A revoked browser must drop the old profile. Do not treat a network
         // failure as a disconnect or a way around the family clock.
