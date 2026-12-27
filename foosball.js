@@ -644,6 +644,7 @@
   }
 
   function finishMatch() {
+    window.FamilyRecords?.best('foosball', longestRally);
     phase = 'results';
     const redWon = scoreRed > scoreBlue;
     dom.resultKicker.textContent = mode === 'solo' && redWon ? 'Cup claimed' : 'Match complete';

@@ -611,6 +611,7 @@ class NerfOpsGame {
     const timeBonus = Math.max(0, (this.map.par - (this.elapsedTime | 0)) * 10);
     this.score += timeBonus;
     this.totalScore += this.score;
+    window.FamilyRecords?.best('nerf-campaign', this.currentLevelIndex + 1);
     this._save();
 
     // Show overlay

@@ -140,6 +140,7 @@ function update(dt) {
     zoneClearTimer -= dt;
     if (zoneClearTimer <= 0) {
       const next = currentZone + 1;
+      window.FamilyRecords?.best('tank', next);
       if (next >= ZONE_DEFS.length) {
         doWin();
       } else {

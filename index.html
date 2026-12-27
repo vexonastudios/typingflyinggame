@@ -22,10 +22,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="/games-install.css">
   <script defer src="/games-install.js"></script>
-  <link rel="stylesheet" href="hub.css?v=2.8">
+  <link rel="stylesheet" href="hub.css?v=2.9">
   <link rel="stylesheet" href="profile-picker.css">
   <link rel="stylesheet" href="play-timer.css">
   <script src="family-clock.js"></script>
+  <script src="family-records.js"></script>
   <script src="profile-manager.js"></script>
   <script src="play-timer.js"></script>
   <script defer src="hub-mobile.js?v=1.0"></script>
@@ -137,6 +138,11 @@
       </div>
       <a class="family-signin" id="familyLink" href="https://www.bodeebooks.com/family/">Sign in or create account <span aria-hidden="true">→</span></a>
     </section>
+
+    <details class="family-results" id="familyResults" hidden>
+      <summary>My game progress</summary>
+      <div class="family-scores" id="familyScores"></div>
+    </details>
 
     <section class="paintball-feature game-card" id="card-bodee-bikes" data-mobile-support="ready" aria-labelledby="bikes-title">
       <img class="paintball-art" src="/images/app/bodee-bikes.jpg" width="1600" height="900" fetchpriority="high" alt="">

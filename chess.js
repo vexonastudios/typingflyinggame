@@ -1596,6 +1596,8 @@
 
   // ======== RESULTS ========
   function showResults(winnerColor, reason) {
+    if (isVsComputer && winnerColor === playerColor && reason === 'checkmate')
+      window.FamilyRecords?.best('chess', Math.ceil(moveCount / 2));
     setTimeout(() => {
       resultsOverlay.style.display = 'flex';
       switch (reason) {

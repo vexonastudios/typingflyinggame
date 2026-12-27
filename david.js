@@ -1259,6 +1259,7 @@ class DavidGame {
 
   // ── Results Screen ────────────────────────────────────────────
   _showResults(won) {
+    window.FamilyRecords?.best('david', this.score);
     this.state = 'results';
     if (won) DSfx.victory(); else DSfx.defeat();
 

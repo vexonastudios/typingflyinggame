@@ -53,7 +53,7 @@ test('a managed game waits for its player, renews and finishes the same receipt'
   assert.ok(f.root.inert);
   await flush();
   assert.equal(f.root.inert,false);
-  assert.deepEqual(f.calls,[{action:'player'},{action:'start',playerKey:key}]);
+  assert.deepEqual(f.calls,[{action:'player'},{action:'start',playerKey:key,title:'connect4'}]);
   await f.timers.find(t=>t.ms<=15000).fn();
   assert.deepEqual(f.calls.at(-1),{action:'renew',id:'receipt'});
   f.events.pagehide();

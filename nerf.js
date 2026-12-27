@@ -1317,6 +1317,7 @@ class NerfArena {
 
   // ─── Results Screen (Improvement #4: accuracy + confetti) ──
   _showResults(winner) {
+    if (this.mode === 'solo') window.FamilyRecords?.best('nerf', this.players[0].hits);
     this.state = 'results';
     document.exitPointerLock?.();
     document.getElementById('gameResults').style.display = 'flex';

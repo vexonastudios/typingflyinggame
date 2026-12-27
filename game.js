@@ -2126,6 +2126,7 @@ class SkyTyperGame {
   }
 
   showDebrief(titleText) {
+    if (!this.tournament.active) window.FamilyRecords?.best('sky-typer', this.score);
     if (this.ui.cinematicBanner) this.ui.cinematicBanner.style.display = "none";
     if (this.ui.bossHealthContainer) this.ui.bossHealthContainer.style.display = "none";
     

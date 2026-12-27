@@ -1978,3 +1978,11 @@ a.game-card:not(.game-card--locked):hover {
   0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.9; }
   50%       { transform: translateY(-8px) rotate(10deg); opacity: 1; }
 }
+
+/* Visible only for the connected child when a parent has enabled sync. */
+.family-results { color:#f3fcff; background:#0b1c2f; border:1px solid #254958; border-radius:16px; margin:14px 0; }
+.family-results summary { cursor:pointer; padding:16px 20px; font-weight:700; color:#88f2da; }
+.family-results summary:focus-visible { outline:3px solid var(--accent-gold); }
+.family-scores { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); padding:0 16px 16px; }
+.family-scores div { background:#132c40; border-radius:12px; padding:12px; }
+.family-scores span { display:block; color:#cde3ed; line-height:1.5; font-size:.92rem; margin-top:4px; }

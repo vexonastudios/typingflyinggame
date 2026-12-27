@@ -567,6 +567,7 @@ function checkForMatch() {
 // ── Win Screen ────────────────────────────────────────────────────
 
 function showWin() {
+  if (state.numPlayers === 1) window.FamilyRecords?.best('bug-match', state.totalPairs);
   stopTimer();
   SoundEngine.playWin();
 

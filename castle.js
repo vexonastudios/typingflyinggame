@@ -675,6 +675,7 @@
     }
 
     finishMatch(winnerId) {
+      if (this.mode === "solo") window.FamilyRecords?.best('castle', this.players[0].bestStreak);
       this.state = "results";
       this.phase = "results";
       document.body.classList.remove("playing");

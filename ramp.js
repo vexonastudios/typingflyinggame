@@ -980,6 +980,7 @@ class RampRacer {
       const p = this.players[0];
       const completed = p.finished;
       this._saveBest(p);
+      if (p.finished) window.FamilyRecords?.best('ramp', p.totalScore);
       document.getElementById('resultsIcon').innerHTML = `<i data-lucide="${completed ? 'flag' : 'shield-x'}"></i>`;
       document.getElementById('resultsKicker').textContent = completed ? 'Event complete' : 'Survival ended';
       document.getElementById('resultsTitle').textContent = completed ? (this.isEndless ? 'Survival Complete' : 'Tour Complete') : 'Out of Lives';

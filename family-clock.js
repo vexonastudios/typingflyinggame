@@ -5,6 +5,7 @@
   if (location.origin !== 'https://games.bodeebooks.com' || window.BodeeFamily) return;
   const root = document.documentElement;
   const hub = /^\/(?:index(?:\.html)?)?$/.test(location.pathname);
+  const title = location.pathname.split('/').filter(Boolean)[0]?.replace(/\.html$/, '');
   const marker = 'bbg_family_player_v1';
   const storage = (() => {
     try { return localStorage; } catch { return null; }
@@ -40,7 +41,7 @@
       method: 'POST', mode: 'cors', credentials: 'include', cache: 'no-store', redirect: 'error',
       keepalive: action === 'finish', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, id, playerKey: action === 'start' ? previous : undefined }),
+      body: JSON.stringify({ action, id, playerKey: action === 'start' ? previous : undefined, title: action === 'start' ? title : undefined }),
     });
     if (!response.ok) throw new Error(String(response.status));
     return response.json();
@@ -153,6 +154,7 @@
       await ready;
       if (generation !== version) return;
       render(player, false);
+      if (hub && player?.progress) void window.FamilyRecords?.showSummary(key);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
       if (window.FamilyRecords) {

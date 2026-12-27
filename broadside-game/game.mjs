@@ -676,6 +676,7 @@ class BroadsideGame {
       won && this.battle.missionIndex < 2 ? 'Next encounter' : 'Set sail again';
     if (won) {
       const record = readRecord();
+      window.FamilyRecords?.best('broadside', this.battle.missionIndex + 1);
       record.wins = (record.wins || 0) + 1;
       record.completed = [...new Set([...(record.completed || []), this.battle.missionIndex])];
       record.bestAccuracy = Math.max(accuracy, record.bestAccuracy || 0);

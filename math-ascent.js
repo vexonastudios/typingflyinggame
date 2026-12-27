@@ -456,6 +456,7 @@ function startRivalAI() {
 // End Game & Results
 // ─────────────────────────────────────────────────────────────
 function endGame(playerWon = true) {
+  window.FamilyRecords?.best('math-ascent', state.score);
   clearInterval(state.rivalInterval);
 
   if (playerWon) {

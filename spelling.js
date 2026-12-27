@@ -463,6 +463,7 @@ function showWinScreen() {
   const sorted = [...players].sort((a,b) => b.score - a.score);
   
   // Save to Hall of Fame
+  if (players.length === 1) window.FamilyRecords?.best('spelling', players[0].correct);
   const hof = JSON.parse(localStorage.getItem(_spKey('spellingHallOfFame')) || '{}');
   const topScore = sorted[0].score;
   const winners = sorted.filter(p => p.score === topScore);

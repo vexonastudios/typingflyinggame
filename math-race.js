@@ -362,6 +362,7 @@ function showFeedback(text, bg) {
 }
 
 function endGame() {
+  if (state.mode === 1) window.FamilyRecords?.best('math-race', Math.ceil(state.soloTotalTime / 1000));
   state.status = 'results';
   clearInterval(soloTimer);
   

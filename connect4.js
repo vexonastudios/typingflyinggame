@@ -244,6 +244,8 @@ function checkDraw() {
 }
 
 function endGame(winner, winLine) {
+  if (gameMode === 'bot' && winner === RED)
+    window.FamilyRecords?.best('connect4', board.flat().filter(piece => piece === RED).length);
   isGameOver = true;
   isAnimating = false;
   

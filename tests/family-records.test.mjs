@@ -56,3 +56,22 @@ test('managed games never start visitor tracking before a player is selected',()
     if (html.includes('family-clock.js')) assert.doesNotMatch(html,/googletagmanager|bodee-analytics/,file);
   }
 });
+
+test('fastest times decrease while top scores increase, and stopped players cannot save',async()=>{
+  const {key,calls,window,sync}=fixture(true);
+  await sync.connect(key);
+  for(const v of [6,10,3,0,NaN]) await sync.best('chess',v);
+  for(const v of [80,80,75,120]) await sync.best('math-ascent',v);
+  window.BodeeFamily.key='d'.repeat(32);
+  await sync.best('math-ascent',500);
+  assert.deepEqual(calls.slice(1).map(c=>c.amount),[6,3,80,120]);
+});
+
+test('every score-capable game loads the progress client and emits its own record',()=>{
+  const scripts={'duel':'duel.js','spelling':'spelling.js','chess':'chess.js','pool':'pool.js','connect4':'connect4.js','sky-typer':'game.js','tower':'tower.js','foosball':'foosball.js','tank':'tank-main.js','math-race':'math-race.js','math-ascent':'math-ascent.js','nerf':'nerf.js','bug-match':'bug-match.js','castle':'castle.js','broadside':'broadside-game/game.mjs','racer':'racer.js','ramp':'ramp.js','bridge':'bridge.js','david':'david.js','nerf-campaign':'nc-main.js'};
+  for (const [name,script] of Object.entries(scripts)) {
+    const html=readFileSync(name+'.html','utf8');
+    assert.ok(html.includes('family-records.js') && html.indexOf('family-records.js')<html.indexOf(script),name);
+    assert.ok(readFileSync(script,'utf8').includes("FamilyRecords?.best('"+name+"'"),name);
+  }
+});

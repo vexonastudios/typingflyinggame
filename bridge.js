@@ -539,6 +539,7 @@ class BrainBridge {
         // Win!
         this.timerActive = false;
         let finalTime = document.getElementById('gameTimerDisplay').textContent;
+        window.FamilyRecords?.best('bridge', Math.ceil(this.gameTimer));
         
         const _bbk = typeof ProfileManager !== 'undefined' ? ProfileManager.getKey('bb_best_' + this.mathMode) : 'bb_best_' + this.mathMode;
         let best = localStorage.getItem(_bbk) || 9999;

@@ -315,6 +315,7 @@ function triggerWin(player) {
 
 function endGame() {
   gameState = 'END';
+  if (placements.length) window.FamilyRecords?.best('tower', Math.ceil(Number(placements[0].time)));
   clearInterval(timerInterval);
   document.getElementById('liveTimer').classList.add('hidden');
   

@@ -529,6 +529,8 @@
     // Save to leaderboard
     const elapsedSeconds = Math.floor(winTime / 1000);
     saveRecord(winName, elapsedSeconds);
+    // This is a shared table result, never a claim about which sibling won.
+    window.FamilyRecords?.best('pool', Math.ceil(winTime / 1000));
 
     $('resultsEmoji').textContent = winner === 1 ? '🔴' : '🔵';
     $('resultsHeadline').textContent = `${winName} Wins! 🏆`;

@@ -698,6 +698,7 @@ class DuckHuntDuel {
   }
 
   _showResults() {
+    if (this.mode === 'solo' && !this.tourn?.active) window.FamilyRecords?.best('duel', this.p1.score);
     this.state = 'results';
     // Tournament intercept — record score and go to bracket screen instead
     if (this.tourn && this.tourn.active) {

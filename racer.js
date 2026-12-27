@@ -710,6 +710,7 @@ class LaneBlitz {
       const el2 = document.getElementById('resultsIcon');
       el2.textContent = '⏱️';
       document.getElementById('resultsTitle').textContent = 'Time Trial Result';
+      if (this.p1.finished) window.FamilyRecords?.best('racer', Math.ceil(this.p1.finishTime));
       const entry = document.createElement('div');
       entry.className = 'result-entry';
       entry.innerHTML = `
