@@ -31,9 +31,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="/games-install.css">
   <script defer src="/games-install.js"></script>
-  <link rel="stylesheet" href="hub.css?v=2.6">
+  <link rel="stylesheet" href="hub.css?v=2.8">
   <link rel="stylesheet" href="profile-picker.css">
   <link rel="stylesheet" href="play-timer.css">
+  <script src="family-clock.js"></script>
   <script src="profile-manager.js"></script>
   <script src="play-timer.js"></script>
   <script defer src="hub-mobile.js?v=1.0"></script>
@@ -138,6 +139,15 @@
       </button>
     </header>
 
+    <section class="family-bar" aria-label="Family account">
+      <svg viewBox="0 0 24 24" aria-hidden="true" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>
+      <div><h2 id="familyTitle">Free family account</h2>
+        <p id="familyHint">Add your kids, set daily game limits and use the same profiles in BodeeFit.</p>
+        <a class="family-fit" href="https://fit.bodeebooks.com/">Go to BodeeFit →</a>
+      </div>
+      <a class="family-signin" id="familyLink" href="https://www.bodeebooks.com/family/">Sign in or create account <span aria-hidden="true">→</span></a>
+    </section>
+
     <section class="paintball-feature game-card" id="card-bodee-bikes" data-mobile-support="ready" aria-labelledby="bikes-title">
       <img class="paintball-art" src="/images/app/bodee-bikes.jpg" width="1600" height="900" fetchpriority="high" alt="">
       <div class="paintball-copy">
@@ -154,9 +164,9 @@
     <section class="paintball-feature game-card" id="card-family-paintball" data-mobile-support="ready" aria-labelledby="paintball-title">
       <img class="paintball-art" src="/images/app/paintball.webp" width="1040" height="585" alt="">
       <div class="paintball-copy">
-        <div class="paintball-kicker"><img src="/images/app/paintball.png" width="36" height="36" alt="">Private beta · Invite only</div>
+        <div class="paintball-kicker"><img src="/images/app/paintball.png" width="36" height="36" alt="">Free family account</div>
         <h2 class="card-title" id="paintball-title">Family Paintball</h2>
-        <p>Only invited parents can sign in. Installing Bodee Games doesn’t grant access.</p>
+        <p>Practice against bots or play solo on Kestrel Island with your family profile.</p>
         <div class="paintball-actions">
           <a class="paintball-play" href="https://www.bodeebooks.com/play/family-paintball/" aria-label="Play Family Paintball"><span aria-hidden="true">▶</span> Play</a>
           <a href="/family-paintball">Game details</a>
@@ -167,9 +177,9 @@
     <section class="paintball-feature game-card" id="card-tank-battle" data-mobile-support="ready" aria-labelledby="tank-battle-title">
       <img class="paintball-art" src="/images/app/tank-battle-prokhorovka.webp" width="1672" height="941" loading="lazy" alt="">
       <div class="paintball-copy">
-        <div class="paintball-kicker"><img src="/images/app/tank-battle.svg" width="36" height="36" alt="">Private beta · Invite only</div>
+        <div class="paintball-kicker"><img src="/images/app/tank-battle.svg" width="36" height="36" alt="">Free family account</div>
         <h2 class="card-title" id="tank-battle-title">Tank Battle</h2>
-        <p>Explore six maps, try the Family Campaign or join a Windows game on your home Wi-Fi. An invited parent signs in to play online.</p>
+        <p>Choose from six maps, try the Family Campaign or practice against bots with your family profile.</p>
         <div class="paintball-actions">
           <a class="paintball-play" href="https://www.bodeebooks.com/play/tank-battle/" aria-label="Play Tank Battle"><span aria-hidden="true">▶</span> Play</a>
         </div>
@@ -1000,6 +1010,10 @@
 
       // ── Welcome badge click → switch profiles ──
       welcomeEl.addEventListener('click', () => {
+        if (window.BodeeFamily?.connected) {
+          location.assign('https://www.bodeebooks.com/family/?switch=1');
+          return;
+        }
         ProfileManager.stopPlayTime();
         showGate();
       });
@@ -1041,7 +1055,7 @@
         const type = document.getElementById('feedback-type').value;
         const message = document.getElementById('feedback-message').value.trim();
         const email = document.getElementById('feedback-email').value.trim();
-        const name = ProfileManager.getActiveProfile()?.name || "Guest";
+        const name = window.BodeeFamily?.connected ? "Family player" : ProfileManager.getActiveProfile()?.name || "Guest";
 
         feedbackSubmitBtn.disabled = true;
         feedbackSubmitBtn.textContent = 'Sending...';

@@ -3,7 +3,7 @@ function typing_games_timer_key() { return typeof ProfileManager !== 'undefined'
 
 (function() {
   // Ensure this script only runs once per page
-  if (window.__playTimerInitialized) return;
+  if (window.__playTimerInitialized || window.BodeeFamily?.connected) return;
   window.__playTimerInitialized = true;
 
   // HTML to inject

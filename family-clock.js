@@ -1,0 +1,157 @@
+// The parent login and the pairing cookie stay on www. This site can only
+// see the selected player and manage one short Game Hub time receipt.
+(() => {
+  'use strict';
+  if (location.origin !== 'https://games.bodeebooks.com' || window.BodeeFamily) return;
+  const root = document.documentElement;
+  const hub = /^\/(?:index(?:\.html)?)?$/.test(location.pathname);
+  const marker = 'bbg_family_player_v1';
+  const storage = (() => {
+    try { return localStorage; } catch { return null; }
+  })();
+  let previous = '';
+  try { previous = storage?.getItem(marker) || ''; } catch { /* restricted storage */ }
+  const family = window.BodeeFamily = { connected: !!previous, key: previous, profile: null };
+  const ready = document.readyState === 'loading' ?
+    new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve();
+  let receipt, timer, expiry, verifying, generation = 0, stopped = false;
+  let recheck = false;
+  const endpoint = 'https://www.bodeebooks.com/api/family-game-profile/';
+  async function call(action, id) {
+    const response = await fetch(endpoint, {
+      method: 'POST', mode: 'cors', credentials: 'include', cache: 'no-store', redirect: 'error',
+      keepalive: action === 'finish', signal: AbortSignal.timeout(8000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, id, playerKey: action === 'start' ? previous : undefined }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  }
+
+  function pause(value) {
+    if (hub) return;
+    root.inert = value;
+    root.style.visibility = value ? 'hidden' : '';
+  }
+  function finish() {
+    ++generation;
+    clearTimeout(timer);
+    clearTimeout(expiry);
+    if (receipt) void call('finish', receipt).catch(() => {});
+    receipt = undefined;
+  }
+  function close(reason) {
+    if (stopped) return;
+    stopped = true;
+    pause(true);
+    finish();
+    location.replace('/?game=' + reason);
+  }
+  async function tick(version) {
+    try {
+      const started = Date.now();
+      const grant = await call(receipt ? 'renew' : 'start', receipt);
+      if (generation !== version || stopped) {
+        if (grant.id) void call('finish', grant.id).catch(() => {});
+        return;
+      }
+      const ms = Math.min(45, grant.remainingSeconds) * 1000 - (Date.now() - started);
+      if (!grant.id || !Number.isFinite(ms) || ms <= 0) return close('ended');
+      receipt = grant.id;
+      clearTimeout(expiry);
+      expiry = setTimeout(() => close('ended'), ms);
+      timer = setTimeout(() => tick(version), Math.min(15000, ms));
+      pause(false);
+    } catch (e) {
+      if (generation === version) close(e.message === '409' ? 'busy' : e.message === '403' ? 'ended' : 'offline');
+    }
+  }
+
+  function render(player, offline) {
+    const timer = document.getElementById('kid-timer-btn');
+    const overlay = document.getElementById('timer-main-overlay');
+    if (family.connected) {
+      timer?.remove();
+      overlay?.remove();
+      window.ProfileManager?.stopPlayTime();
+    }
+    if (!hub) return;
+    const set = (id, value) => { document.getElementById(id).textContent = value; };
+    if (player || previous) {
+      for (const link of document.querySelectorAll('a[href*="/play/bodee-bikes/"], a[href$="/bmx/"]'))
+        link.href = 'https://www.bodeebooks.com/play/family-bikes/';
+    }
+    if (player) {
+      set('welcomeName', player.name);
+      set('welcomeAvatar', '🎮');
+      set('familyTitle', player.name + ' · ' + Math.ceil(player.remainingSeconds / 60) + ' min left today');
+      set('familyHint', player.allowed ? 'Your games share this time. Select your name to change players.' :
+        'Game time is paused or used up. A parent can check your settings.');
+      set('familyLink', 'Manage family →');
+    }
+    const message = {
+      busy: 'Another game is open. Close it first, then try again in a few seconds.',
+      offline: 'Could not verify game time. Check your connection and try again.',
+      ended: 'This game has ended. Check your remaining time or ask a parent.',
+    }[new URLSearchParams(location.search).get('game')];
+    if (offline && previous) set('familyHint', 'Reconnect to check your family’s time before playing.');
+    else if (message) set('familyHint', message);
+    if (message) history.replaceState(null, '', '/');
+  }
+
+  async function verify() {
+    if (stopped || document.hidden) return;
+    if (verifying) { recheck = true; return; }
+    verifying = true;
+    const version = generation;
+    pause(true);
+    let paired = !!previous;
+    try {
+      const { player } = await call('player');
+      if (version !== generation) return;
+      paired ||= player !== null;
+      if (player && !/^[0-9a-f]{32}$/.test(player.key)) throw new Error();
+      const key = player?.key || '';
+      if (key !== previous) {
+        if (!storage) throw new Error();
+        if (key) storage.setItem(marker, key);
+        else storage.removeItem(marker);
+        finish();
+        location.reload();
+        return;
+      }
+      family.profile = player && { name: player.name, id: 'family_' + key, avatar: '🎮' };
+      await ready;
+      if (generation !== version) return;
+      render(player, false);
+      if (hub || !player) return pause(false);
+      if (!player.allowed) return close('ended');
+      if (!receipt) await tick(version);
+      else pause(false);
+    } catch (error) {
+      if (generation !== version) return;
+      if (!hub && (paired || error.message === '401')) return close('offline');
+      await ready;
+      render(null, true);
+      pause(false);
+    } finally {
+      verifying = false;
+      if (recheck) { recheck = false; void verify(); }
+    }
+  }
+  window.addEventListener('pagehide', () => { pause(true); finish(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  window.addEventListener('storage', e => {
+    if ((e.key === marker && e.newValue !== previous) || (e.key === null && previous)) {
+      pause(true);
+      finish();
+      location.reload();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void verify();
+    else if (!hub) { pause(true); finish(); }
+  });
+  pause(true);
+  void verify();
+})();

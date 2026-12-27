@@ -133,6 +133,7 @@
 
     // Get the currently active profile (or null)
     getActiveProfile() {
+      if (window.BodeeFamily?.connected) return window.BodeeFamily.profile;
       const id = localStorage.getItem(ACTIVE_KEY);
       if (!id) return null;
       const profiles = _readProfiles();
@@ -217,6 +218,7 @@
     // Get a profile-scoped localStorage key.
     // If no active profile, falls back to the raw key (graceful degradation).
     getKey(baseKey) {
+      if (window.BodeeFamily?.connected) return 'bbg_family_' + window.BodeeFamily.key + '_' + baseKey;
       const id = localStorage.getItem(ACTIVE_KEY);
       if (!id) return baseKey;
       return `bbg_${id}_${baseKey}`;
@@ -254,7 +256,7 @@
   };
 
   // Auto-start tracking if there's already an active profile
-  if (ProfileManager.getActiveProfile()) {
+  if (!window.BodeeFamily?.connected && ProfileManager.getActiveProfile()) {
     _startPlayTimeTracking();
   }
 

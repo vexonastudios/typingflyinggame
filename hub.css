@@ -57,6 +57,27 @@ body {
 }
 
 /* ---- Header ---- */
+.family-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 22px;
+  border: 1px solid #254958;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #123344, #0a1d33 75%);
+  color: #78ecd5;
+}
+.family-bar svg { flex-shrink: 0; }
+.family-fit { display: inline-block; color: #88f2da; margin-top: 6px; font-weight: 600; }
+.family-bar h2 { margin-bottom: 4px; font-size: 1.16rem; color: #fff; overflow-wrap: anywhere; }
+.family-bar p { font-size: .97rem; color: #c3d7e4; }
+.family-signin { margin-left: auto; display: flex; gap: 10px; align-items: center; justify-content: center; font-weight: 700; background: #88f2da; color: #07233b; padding: 12px 17px; text-decoration: none; white-space: nowrap; border-radius: 12px; }
+.family-signin:hover { background: #befaeb; }
+.family-signin:focus-visible { outline: 3px solid var(--accent-gold); outline-offset: 4px; }
+@media (max-width: 740px) {
+  .family-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: 16px; gap: 12px; }
+  .family-signin { grid-column: 1 / -1; margin: 0; white-space: normal; }
+}
 .hub-header {
   display: flex;
   flex-wrap: wrap;
