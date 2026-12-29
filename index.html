@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="/games-install.css">
   <script defer src="/games-install.js"></script>
-  <link rel="stylesheet" href="hub.css?v=2.9">
+  <link rel="stylesheet" href="hub.css?v=2.10">
   <link rel="stylesheet" href="profile-picker.css">
   <link rel="stylesheet" href="play-timer.css">
   <script src="family-clock.js"></script>
@@ -146,11 +146,14 @@
     </details>
 
     <section class="paintball-feature game-card" id="card-bodee-bikes" data-mobile-support="ready" aria-labelledby="bikes-title">
-      <img class="paintball-art" src="/images/app/bodee-bikes.jpg" width="1600" height="900" fetchpriority="high" alt="">
+      <picture class="bikes-art">
+        <source media="(min-width: 1000px)" srcset="/images/app/bodee-bikes-jump.webp" width="1840" height="680">
+        <img src="/images/app/bodee-bikes.jpg?v=market" width="1024" height="592" fetchpriority="high" alt="">
+      </picture>
       <div class="paintball-copy">
-        <div class="paintball-kicker">BMX racing · 1–4 players</div>
+        <div class="paintball-kicker">BMX racing · 1–12 players</div>
         <h2 class="card-title" id="bikes-title"><img src="/images/app/bodee-bikes.svg" width="426" height="82" alt="Bodee Bikes"></h2>
-        <p>Explore the city and hit the ramps, or start a Family Race with a room code on 2–4 devices.</p>
+        <p>Pick your bike and gear. Race downhill, play Bike Tag or land a combo in Trick Jam.</p>
         <div class="paintball-actions">
           <a class="paintball-play" href="https://www.bodeebooks.com/play/bodee-bikes/" aria-label="Play Bodee Bikes"><span aria-hidden="true">▶</span> Play</a>
           <a class="bikes-race" href="https://www.bodeebooks.com/bmx/" aria-label="Bodee Bikes Family Race">Family Race</a>
