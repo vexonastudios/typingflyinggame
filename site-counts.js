@@ -33,14 +33,16 @@
       let source = 'direct';
       if (tag) {
         if (['youtube', 'spotify', 'google', 'social', 'search'].includes(tag)) source = tag;
-        else if (['facebook', 'instagram', 'pinterest', 'x', 'tiktok'].includes(tag)) source = 'social';
+        else if (tag === 'x' || tag === 'twitter') source = 'x';
+        else if (['facebook', 'instagram', 'pinterest', 'tiktok'].includes(tag)) source = 'social';
         else source = 'other';
       } else if (host && !matches('bodeebooks.com') && !matches('clerk.com') && !matches('accounts.google.com')) {
         if (matches('youtube.com') || matches('youtu.be')) source = 'youtube';
         else if (matches('spotify.com') || matches('spotify.link')) source = 'spotify';
         else if (/(^|\.)google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/.test(host)) source = 'google';
         else if (['bing.com', 'duckduckgo.com', 'search.yahoo.com', 'brave.com', 'ecosia.org'].some(matches)) source = 'search';
-        else if (['facebook.com', 'instagram.com', 'pinterest.com', 'x.com', 't.co', 'tiktok.com', 'reddit.com'].some(matches)) source = 'social';
+        else if (['x.com', 'twitter.com', 't.co'].some(matches)) source = 'x';
+        else if (['facebook.com', 'instagram.com', 'pinterest.com', 'tiktok.com', 'reddit.com'].some(matches)) source = 'social';
         else source = 'other';
       }
       const value = 'bb_entry_v1=' + source;
