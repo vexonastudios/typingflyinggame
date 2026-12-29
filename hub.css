@@ -1999,3 +1999,5 @@ a.game-card:not(.game-card--locked):hover {
 .family-scores { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); padding:0 16px 16px; }
 .family-scores div { background:#132c40; border-radius:12px; padding:12px; }
 .family-scores span { display:block; color:#cde3ed; line-height:1.5; font-size:.92rem; margin-top:4px; }
+
+.paintball-copy .demo-offer:not([hidden]) { display:block; margin-top:12px; color:#93f7dd; font-size:.94rem; line-height:1.4; }

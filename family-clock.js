@@ -127,7 +127,7 @@
     }
   }
 
-  function render(player, offline, reconnect = false, issue) {
+  function render(player, offline, reconnect = false, issue, demoEligible = false) {
     const timer = document.getElementById('kid-timer-btn');
     const overlay = document.getElementById('timer-main-overlay');
     if (family.connected) {
@@ -136,6 +136,8 @@
       window.ProfileManager?.stopPlayTime();
     }
     if (!hub) return;
+    for (const offer of document.querySelectorAll('.demo-offer'))
+      offer.hidden = demoEligible !== true || !!(player || previous || offline || reconnect || issue);
     const set = (id, value) => { document.getElementById(id).textContent = value; };
     if (player || previous) {
       for (const link of document.querySelectorAll('a[href*="/play/bodee-bikes/"], a[href$="/bmx/"]'))
@@ -195,7 +197,7 @@
         if (version !== generation) return;
         releasing = undefined;
       }
-      const { player, disconnected, revoked, issue } = await call('player').catch(error => {
+      const { player, disconnected, revoked, issue, demoEligible } = await call('player').catch(error => {
         if (error.familyIssue) return { player: null, revoked: true, issue: error.familyIssue };
         if (error.message === '401') return { player: null, revoked: true };
         throw error;
@@ -220,7 +222,7 @@
       family.profile = player && { name: player.name, id: 'family_' + key, avatar: '🎮' };
       await ready;
       if (generation !== version) return;
-      render(player, false, reconnect, issue);
+      render(player, false, reconnect, issue, demoEligible);
       if (hub && player?.progress) void window.FamilyRecords?.showSummary(key);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
