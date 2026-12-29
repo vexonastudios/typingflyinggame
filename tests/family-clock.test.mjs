@@ -7,14 +7,17 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, issue, wait, demoEligible=false, demoRunning=false}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, issue, wait, demoEligible=false, demoRunning=false, demoBusy=false, replies=[]}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
-  const elements={offers:[{hidden:true},{hidden:true},{hidden:true}]};
+  const elements={
+    offers:Array.from({length:3},()=>({hidden:true,classList:{toggle(){}}})),
+    buttons:Array.from({length:3},()=>({hidden:true})),
+  };
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
     replace:path=>redirects.push(path),reload:()=>redirects.push('reload')};
   const listen = (name,cb)=>{events[name]=cb;};
   const storage = {getItem:()=>previous,setItem:(_,value)=>{previous=value;},removeItem:()=>{previous='';}};
-  const document={readyState:'complete',documentElement:root,querySelectorAll:s=>s==='.demo-offer'?elements.offers:[],getElementById:id=>hub?(elements[id]??={remove(){}}):null,addEventListener:listen};
+  const document={readyState:'complete',documentElement:root,querySelectorAll:s=>s==='.demo-offer'?elements.offers:s==='.demo-retry'?elements.buttons:[],getElementById:id=>hub?(elements[id]??={remove(){}}):null,addEventListener:listen};
   vm.runInNewContext(source,{
     location,localStorage:storage,AbortSignal,URLSearchParams,window:{addEventListener:listen,cookieStore:{addEventListener:listen},setInterval(fn){events.poll=fn;}},
     document,
@@ -33,7 +36,7 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
       if (offline) throw Error('offline');
       if (issue) return Response.json({code:issue},{status:403});
       if (revoked) return new Response(null,{status:401});
-      if (body.action==='player') return Response.json({player:status,disconnected,demoEligible,demoRunning});
+      if (body.action==='player') return Response.json(replies.shift() ?? {player:status,disconnected,demoEligible,demoRunning,demoBusy});
       if (busy) return new Response('',{status:409});
       return Response.json({id:'receipt',remainingSeconds:grant});
     },
@@ -52,6 +55,67 @@ test('offers are visible only on eligible, verified guest visits and reflect a r
       if(!hidden)assert.match(offer.textContent,extra.demoRunning?/Continue/:/across all three/);
     }
   }
+});
+const busyGuest={hub:true,previous:'',status:null,demoBusy:true};
+function pending(f){
+  return f.timers.filter(t=>!t.canceled);
+}
+test('three busy cards share one staggered lookup and recover without launching or spending time',async()=>{
+  const f=fixture({...busyGuest,replies:[{player:null,demoBusy:true},{player:null,demoEligible:true}]});
+  await flush();
+  assert.ok(f.elements.offers.every(o=>!o.hidden && /automatically/.test(o.textContent)));
+  assert.ok(f.elements.buttons.every(b=>b.hidden));
+  assert.equal(pending(f).length,1);
+  const [retry]=pending(f);
+  assert.ok(retry.ms>=15000 && retry.ms<25000);
+  retry.fn();await flush();
+  assert.equal(pending(f).length,0);
+  assert.ok(f.elements.offers.every(o=>!o.hidden && /free 5-minute/.test(o.textContent)));
+  assert.deepEqual(f.calls,[{action:'player'},{action:'player'}]);
+});
+test('sustained congestion backs off and stops until a guest requests another check',async()=>{
+  const f=fixture(busyGuest);
+  await flush();
+  for(const base of [15000,30000,60000]){
+    assert.equal(pending(f).length,1);
+    const [t]=pending(f);
+    assert.ok(t.ms>=base && t.ms<base+10000);
+    t.fn();await flush();
+  }
+  assert.equal(pending(f).length,0);
+  assert.ok(f.elements.buttons.every(b=>!b.hidden));
+  assert.ok(f.elements.offers.every(o=>/still busy/.test(o.textContent)));
+  f.elements.buttons[1].onclick();
+  f.elements.buttons[2].onclick();
+  await flush();
+  assert.equal(f.calls.length,5);
+  assert.ok(f.calls.every(c=>c.action==='player'));
+  assert.equal(pending(f).length,1);
+  assert.ok(f.elements.buttons.every(b=>b.hidden));
+});
+test('hidden and closed hubs cancel retries and eligibility is always rechecked on return',async()=>{
+  const f=fixture(busyGuest);
+  await flush();
+  f.document.hidden=true;
+  f.events.visibilitychange();
+  assert.equal(pending(f).length,0);
+  f.document.hidden=false;
+  f.events.visibilitychange();await flush();
+  assert.equal(f.calls.length,2);
+  assert.equal(pending(f).length,1);
+  f.events.pagehide();
+  assert.equal(pending(f).length,0);
+});
+test('busy never overrides family restrictions, spent trials or non-Hub play',async()=>{
+  for(const input of [{previous:key,status:player},{previous:'reconnect',revoked:true},{offline:true},{hub:false}]){
+    const f=fixture({...busyGuest,...input});await flush();
+    assert.ok(f.elements.offers.every(o=>o.hidden));
+    assert.ok(!pending(f).some(t=>t.ms<25000));
+  }
+  const f=fixture({...busyGuest,replies:[{player:null,demoBusy:true},{player:null}]});
+  await flush();pending(f)[0].fn();await flush();
+  assert.equal(pending(f).length,0);
+  assert.ok(f.elements.offers.every(o=>o.hidden));
 });
 test('each browser game loads the family check before local timer and player selection',()=>{
   const pages=[...readdirSync('.').filter(name=>name.endsWith('.html')), 'godot-racer/index.html'];

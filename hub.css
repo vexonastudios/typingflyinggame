@@ -2001,3 +2001,27 @@ a.game-card:not(.game-card--locked):hover {
 .family-scores span { display:block; color:#cde3ed; line-height:1.5; font-size:.92rem; margin-top:4px; }
 
 .paintball-copy .demo-offer:not([hidden]) { display:block; margin-top:12px; color:#93f7dd; font-size:.94rem; line-height:1.4; }
+.paintball-copy .demo-offer.demo-busy {
+  max-width: min(390px, 43%);
+  padding: 10px 14px;
+  background: #06152df2;
+  border-left: 3px solid var(--accent-gold);
+  border-radius: 4px 10px 10px 4px;
+  color: #ffe7a8;
+  font-weight: 600;
+}
+.demo-retry {
+  background: transparent;
+  color: #93f7dd;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  border: 0;
+  min-height: 44px;
+}
+.demo-retry:focus-visible { outline: 3px solid var(--accent-gold); outline-offset: 3px; }
+@media (max-width: 740px) {
+  .paintball-copy .demo-offer.demo-busy { max-width: 100%; }
+}

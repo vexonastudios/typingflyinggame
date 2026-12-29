@@ -17,6 +17,10 @@
     new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve();
   let receipt, timer, expiry, verifying, generation = 0, stopped = false;
   let recheck = false, poll, releasing, statusDialog;
+  // A single availability check covers all three titles. Never launch a
+  // game, reserve a slot or spend trial time on an automatic retry.
+  const demoDelays = [15000, 30000, 60000];
+  let demoAttempts = 0;
   const clockNotice = '__Secure-bb-game-update=';
   function notice() {
     try { return document.cookie?.split('; ').find(item => item.startsWith(clockNotice)) || ''; }
@@ -127,7 +131,7 @@
     }
   }
 
-  function render(player, offline, reconnect = false, issue, demoEligible = false, demoRunning = false) {
+  function render(player, offline, reconnect = false, issue, demoEligible = false, demoRunning = false, demoBusy = false) {
     const timer = document.getElementById('kid-timer-btn');
     const overlay = document.getElementById('timer-main-overlay');
     if (family.connected) {
@@ -136,9 +140,34 @@
       window.ProfileManager?.stopPlayTime();
     }
     if (!hub) return;
+    const guest = !(player || previous || offline || reconnect || issue);
+    const waiting = guest && demoBusy === true;
+    if (!waiting) demoAttempts = 0;
+    const manual = waiting && demoAttempts >= demoDelays.length;
+    const messageForGuests = waiting
+      ? (manual ? 'Guest demos are still busy. Check again or sign in to play.'
+        : 'Lots of families are playing right now. We’ll check again automatically for a guest spot.')
+      : demoRunning ? 'Continue your 5-minute guest trial' : 'One free 5-minute trial across all three games';
     for (const offer of document.querySelectorAll('.demo-offer')) {
-      offer.hidden = demoEligible !== true || !!(player || previous || offline || reconnect || issue);
-      if (!offer.hidden) offer.textContent = demoRunning ? 'Continue your 5-minute guest trial' : 'One free 5-minute trial across all three games';
+      offer.hidden = !guest || (!waiting && demoEligible !== true);
+      offer.classList.toggle('demo-busy', waiting);
+      if (!offer.hidden && offer.textContent !== messageForGuests) offer.textContent = messageForGuests;
+    }
+    for (const button of document.querySelectorAll('.demo-retry')) {
+      button.hidden = !manual;
+      button.onclick = manual ? () => {
+        if (verifying || stopped) return;
+        demoAttempts = 0;
+        void verify();
+      } : null;
+    }
+    if (waiting && !manual && !document.hidden) {
+      // Spread retries after a rush and stop polling unattended tabs.
+      poll = setTimeout(() => {
+        if (document.hidden || stopped) return;
+        demoAttempts++;
+        void verify();
+      }, demoDelays[demoAttempts] + Math.floor(Math.random() * 10000));
     }
     const set = (id, value) => { document.getElementById(id).textContent = value; };
     if (player || previous) {
@@ -199,7 +228,7 @@
         if (version !== generation) return;
         releasing = undefined;
       }
-      const { player, disconnected, revoked, issue, demoEligible, demoRunning } = await call('player').catch(error => {
+      const { player, disconnected, revoked, issue, demoEligible, demoRunning, demoBusy } = await call('player').catch(error => {
         if (error.familyIssue) return { player: null, revoked: true, issue: error.familyIssue };
         if (error.message === '401') return { player: null, revoked: true };
         throw error;
@@ -224,7 +253,7 @@
       family.profile = player && { name: player.name, id: 'family_' + key, avatar: '🎮' };
       await ready;
       if (generation !== version) return;
-      render(player, false, reconnect, issue, demoEligible, demoRunning);
+      render(player, false, reconnect, issue, demoEligible, demoRunning, demoBusy);
       if (hub && player?.progress) void window.FamilyRecords?.showSummary(key);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
