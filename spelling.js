@@ -1,86 +1,49 @@
 // --- Profile-scoped storage helpers ---
 function _spKey(base) { return typeof ProfileManager !== 'undefined' ? ProfileManager.getKey(base) : base; }
 
-// --- IndexedDB Audio Cache ---
-const dbName = "SpellingBeeDB";
-const storeName = "audioCache";
-let db;
+// Each recording belongs to a specific dictionary entry, including duplicate spellings.
+const clips = new Map(Object.values(DICTIONARY).flat().map((word, i) => [word, BEE_AUDIO[i]]));
+const wordClip = () => 'words-' + clips.get(currentWordObj)[0];
+const spellingClip = () => 'spelled-' + clips.get(currentWordObj)[3];
+const narrator = new Audio();
+let cancelLine;
+let sequence = 0;
 
-function initDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 1);
-    request.onupgradeneeded = (e) => {
-      e.target.result.createObjectStore(storeName);
+function playClip(file) {
+  return new Promise(resolve => {
+    const finish = ok => {
+      clearTimeout(timer);
+      narrator.onended = narrator.onerror = null;
+      cancelLine = null;
+      resolve(ok);
     };
-    request.onsuccess = (e) => {
-      db = e.target.result;
-      resolve();
-    };
-    request.onerror = (e) => reject(e);
+    const timer = setTimeout(() => { narrator.pause(); finish(false); }, 15000);
+    cancelLine = () => { narrator.pause(); finish(false); };
+    narrator.onended = () => finish(true);
+    narrator.onerror = () => finish(false);
+    narrator.src = '/sounds/v1/bee/' + file + '.mp3';
+    narrator.play().catch(() => { if (cancelLine === cancel) finish(false); });
+    const cancel = cancelLine;
   });
 }
 
-function getAudioFromCache(textKey) {
-  return new Promise((resolve) => {
-    const transaction = db.transaction([storeName], "readonly");
-    const store = transaction.objectStore(storeName);
-    const request = store.get(textKey);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-  });
+async function playNarrator(files, displayText) {
+  const turn = ++sequence;
+  cancelLine?.();
+  const label = document.getElementById('announcerText');
+  label.innerText = displayText;
+  for (const file of [files].flat()) {
+    const played = await playClip(file);
+    if (sequence !== turn) return false;
+    if (!played) label.innerText = 'Audio unavailable. Tap Say Word to try again.';
+  }
+  return true;
 }
 
-function saveAudioToCache(textKey, blob) {
-  const transaction = db.transaction([storeName], "readwrite");
-  const store = transaction.objectStore(storeName);
-  store.put(blob, textKey);
-}
-
-// --- TTS Engine ---
-let currentAudio = null;
-
-async function playNarrator(audioText, displayText) {
-  // Update UI text (hide the actual spelling word from sight!)
-  document.getElementById('announcerText').innerText = displayText || "Listen closely...";
-
-  // Stop currently playing audio
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio = null;
-  }
-
-  try {
-    let blob = await getAudioFromCache(audioText);
-    if (!blob) {
-      // Fetch from Vercel API securely
-      const res = await fetch(`/api/tts?text=${encodeURIComponent(audioText)}`);
-      if (!res.ok) {
-        const errDesc = await res.text();
-        throw new Error(`API failed (${res.status}): ${errDesc}`);
-      }
-      blob = await res.blob();
-      saveAudioToCache(audioText, blob);
-    }
-
-    const url = URL.createObjectURL(blob);
-    currentAudio = new Audio(url);
-    
-    return new Promise((resolve) => {
-      currentAudio.onended = () => {
-        resolve();
-      };
-      currentAudio.play().catch(e => {
-        console.error("Audio playback blocked", e);
-        // Fallback resolve if blocked
-        setTimeout(resolve, 2000); 
-      });
-    });
-
-  } catch (error) {
-    console.error("TTS Error:", error);
-    // If api fails, gracefully wait 2 seconds then resolve
-    return new Promise(resolve => setTimeout(resolve, 2000));
-  }
+function nameForMarkup(name) {
+  const span = document.createElement('span');
+  span.textContent = name;
+  return span.innerHTML;
 }
 
 // --- Game Logic Engine ---
@@ -117,13 +80,8 @@ const scoreboard = document.getElementById('scoreboard');
 const scoreList = document.getElementById('scoreList');
 const stageBg = document.querySelector('.stage-bg');
 
-// Initialize
-initDB().then(() => {
-  console.log("Audio cache ready!");
-});
-
 function renderHallOfFame() {
-  const hof = JSON.parse(localStorage.getItem(_spKey('spellingHallOfFame')) || '{}');
+  const hof = Object.assign(Object.create(null), JSON.parse(localStorage.getItem(_spKey('spellingHallOfFame')) || '{}'));
   const hofKeys = Object.keys(hof);
   const container = document.getElementById('hallOfFameContainer');
   const list = document.getElementById('hofList');
@@ -141,7 +99,7 @@ function renderHallOfFame() {
   if (list) {
     list.innerHTML = sorted.slice(0, 5).map(p => `
       <li class="hof-item">
-        <span class="hof-name">${p.name}</span>
+        <span class="hof-name">${nameForMarkup(p.name)}</span>
         <span class="hof-stats">🏆 ${p.wins} <span style="color: rgba(255,255,255,0.3); margin: 0 4px;">|</span> ⭐ ${p.highestScore}</span>
       </li>
     `).join('');
@@ -162,7 +120,7 @@ btnAddPlayer.addEventListener('click', () => {
 btnStart.addEventListener('click', () => {
   players = [];
   document.querySelectorAll('.p-input').forEach(inp => {
-    let val = inp.value.trim();
+    let val = inp.value.trim().slice(0, 40);
     if (val) players.push({ name: val, score: 0, correct: 0 });
   });
   
@@ -207,7 +165,7 @@ function updateScoreboard() {
   const sorted = [...players].sort((a,b) => b.score - a.score);
   scoreList.innerHTML = sorted.map((p, i) => `
     <li>
-      <span class="score-name">${i+1}. ${p.name}</span>
+      <span class="score-name">${i+1}. ${nameForMarkup(p.name)}</span>
       <span class="score-pts">${p.score} pts</span>
     </li>
   `).join('');
@@ -261,7 +219,7 @@ async function failPlayerDueToTime() {
     }
 
     await playNarrator(
-      `Time is up! The correct spelling is: ${currentWordObj.word.toUpperCase().split('').join(', ')}.`, 
+      ['timeout', spellingClip()],
       `Time's up! The word was: ${currentWordObj.word}`
     );
     advanceState();
@@ -279,7 +237,7 @@ async function startTurn() {
   disableInputs();
   spellingInput.value = '';
   spellingInput.classList.remove('wrong-shake');
-  stageBg.classList.remove('correct', 'wrong');
+  stageBg.classList.remove('correct','wrong');
 
   const player = players[currentPlayerIndex];
   activePlayerNameText.innerText = player.name;
@@ -312,40 +270,36 @@ async function startTurn() {
       localStorage.setItem(_spKey('spellingUsedWords'), JSON.stringify(currentHistory));
   }
 
-  // Formatting strings
-  let audioStr = `${player.name}, your word is, ${currentWordObj.word}.`;
-  let textStr = `${player.name}, your word is...`;
-
+  // Keep the player name on the device. Only generic game cues are recorded.
+  const queue = [wordClip()];
+  let text = player.name + ', your word is...';
   if (isFirstTurn) {
-    audioStr = `${player.name}, step up to the podium. Your word is, ${currentWordObj.word}.`;
-    textStr = `${player.name}, step up to the podium!`;
+    queue.unshift('first');
+    text = player.name + ', step up to the podium!';
     isFirstTurn = false;
   } else if (inSuddenDeath && players.filter(p => !p.eliminated).length === 1) {
-    audioStr = `${player.name}, if you spell this right, you win! Your word is, ${currentWordObj.word}.`;
-    textStr = `If you spell this right, you win!`;
+    queue.unshift('last');
+    text = player.name + ', spell this right to win!';
   }
-
-  // Announce
-  await playNarrator(audioStr, textStr);
-  
+  if (!await playNarrator(queue, text)) return;
   enableInputs();
 }
 
 btnSayWord.addEventListener('click', async () => {
   disableInputs();
-  await playNarrator(`The word is, ${currentWordObj.word}.`, `The word is...`);
+  if (!await playNarrator(wordClip(), 'The word is...')) return;
   enableInputs();
 });
 
 btnSayDef.addEventListener('click', async () => {
   disableInputs();
-  await playNarrator(`${currentWordObj.def}`, `Definition: ${currentWordObj.def}`);
+  if (!await playNarrator('definitions-' + clips.get(currentWordObj)[1], 'Definition: ' + currentWordObj.def)) return;
   enableInputs();
 });
 
 btnSaySent.addEventListener('click', async () => {
   disableInputs();
-  await playNarrator(`${currentWordObj.sent}`, `Listen to the sentence...`);
+  if (!await playNarrator('sentences-' + clips.get(currentWordObj)[2], 'Listen to the sentence...')) return;
   enableInputs();
 });
 
@@ -374,7 +328,7 @@ spellingForm.addEventListener('submit', async (e) => {
     updateScoreboard();
 
     await playNarrator(
-      `Correct!`, 
+      'correct',
       `Correct! +1 pt`
     );
     
@@ -388,7 +342,7 @@ spellingForm.addEventListener('submit', async (e) => {
     }
 
     await playNarrator(
-      `Incorrect. The correct spelling is: ${currentWordObj.word.toUpperCase().split('').join(', ')}... ${currentWordObj.word}.`, 
+      ['wrong', spellingClip()],
       `Incorrect! The spelling was: ${currentWordObj.word}`
     );
   }
@@ -442,7 +396,7 @@ async function advanceState() {
          }
          document.getElementById('diffText').innerText = difficultyStr + " Difficulty";
          document.getElementById('sdWarning').classList.remove('hidden');
-         await playNarrator("We have a tie! Increasing dictionary difficulty for sudden death...!", "TIE! Sudden Death!");
+         await playNarrator('tie', "TIE! Sudden Death!");
      } else {
          showWinScreen();
          return;
@@ -464,7 +418,7 @@ function showWinScreen() {
   
   // Save to Hall of Fame
   if (players.length === 1) window.FamilyRecords?.best('spelling', players[0].correct);
-  const hof = JSON.parse(localStorage.getItem(_spKey('spellingHallOfFame')) || '{}');
+  const hof = Object.assign(Object.create(null), JSON.parse(localStorage.getItem(_spKey('spellingHallOfFame')) || '{}'));
   const topScore = sorted[0].score;
   const winners = sorted.filter(p => p.score === topScore);
   
@@ -487,7 +441,7 @@ function showWinScreen() {
     let medal = i === 0 ? '🏆 1st' : i === 1 ? '🥈 2nd' : i === 2 ? '🥉 3rd' : `${i+1}th`;
     html += `
       <div class="result-item ${placeClass}">
-        <span>${medal} - ${p.name}</span>
+        <span>${medal} - ${nameForMarkup(p.name)}</span>
         <span class="result-points">${p.score} pts</span>
       </div>`;
   });
@@ -520,7 +474,7 @@ function showWinScreen() {
 
   if(sorted.length > 0) {
     playNarrator(
-      `The spelling bee has concluded! Congratulations to ${sorted[0].name} for winning the golden trophy!`, 
+      'win',
       `Congratulations to ${sorted[0].name}!`
     );
   }

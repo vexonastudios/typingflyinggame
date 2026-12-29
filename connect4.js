@@ -5,29 +5,11 @@ const EMPTY = 0;
 const RED = 1;
 const YELLOW = 2;
 
-// ElevenLabs SFX — lazy loaded on first play to avoid API calls on every page load
-const sfxCache = {};
-const sfxUrls = {
-  drop:  '/api/sfx?text=heavy%20plastic%20token%20dropping%20into%20a%20hollow%20slot%20and%20clacking&duration=1',
-  win:   '/api/sfx?text=triumphant%20arcade%20level%20complete%20chime&duration=3',
-  draw:  '/api/sfx?text=sad%20arcade%20game%20over%20buzzer&duration=2',
-  error: '/api/sfx?text=short%20error%20buzz&duration=1',
-};
-
-async function playSound(name) {
-  if (!sfxUrls[name]) return;
-  try {
-    if (!sfxCache[name]) {
-      const res = await fetch(sfxUrls[name]);
-      if (!res.ok) return;
-      const blob = await res.blob();
-      sfxCache[name] = URL.createObjectURL(blob);
-    }
-    const audio = new Audio(sfxCache[name]);
-    audio.play().catch(e => console.warn('SFX skipped:', e));
-  } catch (e) {
-    console.warn('SFX load failed:', e);
-  }
+// Play only the requested file. Overlapping drops need independent players.
+function playSound(name) {
+  if (!['drop','win','draw','error'].includes(name)) return;
+  const sound = new Audio('/sounds/v1/four/' + name + '.mp3');
+  sound.play().catch(() => {});
 }
 
 let board = [];

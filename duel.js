@@ -88,18 +88,7 @@ const PTS        = { duck:100, clay:150, golden:500, crow:-200, squid:250, goose
 const COLORS     = { p1:'#ff4455', p2:'#00ccff', p3:'#a855f7', gold:'#fbbf24', bad:'#ff6600', ink: '#111' };
 
 // â”€â”€ Hunter Voice Lines â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const HUNTER_VOICES = {
-  p1: 'ruirxsoakN0GWmGNIo04',
-  p2: 'aOcS60CY8CoaVaZfqqb5',
-  p3: 'sIiRahyxBt2egNH9gWXf',
-};
-
-// Per-voice volume gain (1.0 = normal; >1.0 boosts via Web Audio GainNode)
-const HUNTER_VOICE_GAIN = {
-  [HUNTER_VOICES.p1]: 1.0,
-  [HUNTER_VOICES.p2]: 1.0,
-  [HUNTER_VOICES.p3]: 1.65,  // girl voice is naturally quieter — boost it
-};
+const HUNTER_VOICES = { p1: 'p1', p2: 'p2', p3: 'p3' };
 
 const hunterVoiceLines = {
   hit: [
@@ -194,110 +183,25 @@ const hunterVoiceLines = {
   ]
 };
 
-// â”€â”€ Hunter TTS Engine â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// The order of each list matches its recorded files. Never send text to a service.
 const HunterVoice = (() => {
-  // Per-voice IndexedDB cache (keyed "voiceId:text")
-  const DB_NAME = 'DuckHuntVoiceDB';
-  const STORE   = 'voiceAudio';
-  let _db = null;
-
-  async function _getDB() {
-    if (_db) return _db;
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = e => e.target.result.createObjectStore(STORE);
-      req.onsuccess = e => { _db = e.target.result; resolve(_db); };
-      req.onerror   = e => reject(e);
-    });
+  let current = null;
+  function maybeSpeak(category, voice, chance = 0.5) {
+    const count = hunterVoiceLines[category]?.length;
+    if (current || !count || !Object.hasOwn(HUNTER_VOICES, voice) || Math.random() > chance) return;
+    const index = Math.floor(Math.random() * count);
+    const clip = new Audio('/sounds/v1/hunt/' + voice + '-' + category + '-' + index + '.mp3');
+    clip.volume = voice === 'p3' ? 1 : 0.8;
+    current = clip;
+    const release = () => {
+      clearTimeout(timer);
+      if (current === clip) current = null;
+    };
+    const timer = setTimeout(() => { clip.pause(); release(); }, 10000);
+    clip.onended = clip.onerror = release;
+    clip.play().catch(release);
   }
-
-  async function _cacheGet(key) {
-    try {
-      const db = await _getDB();
-      return new Promise(resolve => {
-        const tx = db.transaction([STORE], 'readonly');
-        const req = tx.objectStore(STORE).get(key);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror   = () => resolve(null);
-      });
-    } catch(e) { return null; }
-  }
-
-  async function _cachePut(key, blob) {
-    try {
-      const db = await _getDB();
-      const tx = db.transaction([STORE], 'readwrite');
-      tx.objectStore(STORE).put(blob, key);
-    } catch(e) {}
-  }
-
-  let _current = null;
-  let _busy = false;
-
-  async function speak(text, voiceId, gain = 1.0) {
-    if (_busy) return;
-    _busy = true;
-    try {
-      const cacheKey = `${voiceId}:${text}`;
-      let blob = await _cacheGet(cacheKey);
-
-      if (!blob) {
-        const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}&voiceId=${voiceId}`);
-        if (!res.ok) throw new Error(`TTS ${res.status}`);
-        blob = await res.blob();
-        _cachePut(cacheKey, blob);
-      }
-
-      if (_current) { _current.pause(); _current = null; }
-
-      const url = URL.createObjectURL(blob);
-
-      if (gain > 1.0) {
-        // Route through Web Audio GainNode to exceed the normal 1.0 ceiling
-        const audioCtx = typeof AC !== 'undefined' ? AC : new AudioContext();
-        const audioEl  = new Audio(url);
-        audioEl.crossOrigin = 'anonymous';
-        const src  = audioCtx.createMediaElementSource(audioEl);
-        const node = audioCtx.createGain();
-        node.gain.value = gain;
-        src.connect(node);
-        node.connect(audioCtx.destination);
-        _current = audioEl;
-        await audioEl.play().catch(() => {});
-        await new Promise(resolve => {
-          audioEl.onended = resolve;
-          audioEl.onerror = resolve;
-          setTimeout(resolve, 8000);
-        });
-      } else {
-        _current = new Audio(url);
-        _current.volume = 0.85 * gain;
-        await _current.play().catch(() => {});
-        await new Promise(resolve => {
-          _current.onended = resolve;
-          _current.onerror = resolve;
-          setTimeout(resolve, 8000);
-        });
-      }
-    } catch(e) {
-      console.warn('[HunterVoice] TTS failed:', e.message);
-    } finally {
-      _busy = false;
-    }
-  }
-
-  function _pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-
-  // Public: fire-and-forget a voice line for a given category + voiceId
-  function maybeSpeak(category, voiceId, chance = 0.5) {
-    if (Math.random() > chance) return;
-    const lines = hunterVoiceLines[category];
-    if (!lines || !lines.length) return;
-    const gain = HUNTER_VOICE_GAIN[voiceId] || 1.0;
-    speak(_pick(lines), voiceId, gain);
-  }
-
-  return { speak, maybeSpeak };
+  return { maybeSpeak };
 })();
 
 // Gated wrapper — respects the user's voice toggle preference
