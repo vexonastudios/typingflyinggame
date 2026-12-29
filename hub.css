@@ -905,16 +905,29 @@ a.game-card:not(.game-card--locked):hover {
   background: #082326;
   border-color: #326060;
 }
-#card-bodee-bikes .paintball-art {
-  width: 69%;
-  height: 120%;
-  top: -4%;
-  object-position: 50% 53%;
+.bikes-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 70%;
+  mask-image: linear-gradient(to right, transparent, black 27%);
+}
+.bikes-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% center;
 }
 #card-bodee-bikes .paintball-copy {
-  background: linear-gradient(90deg, #082326 22%, #082326eb 34%, transparent 61%);
+  background: linear-gradient(90deg, #082326 26%, #082326ed 34%, transparent 51%);
+}
+@media (740px < width < 1000px) {
+  .bikes-art { width: 57%; mask-image: linear-gradient(to right, transparent, black 17%); }
+  .bikes-art img { object-position: center; }
+  #card-bodee-bikes .paintball-copy p { max-width: 43%; }
 }
 #card-bodee-bikes .paintball-kicker { color: #a6e5cd; }
+#card-bodee-bikes .paintball-copy p { text-wrap: balance; }
 #bikes-title img { display: block; width: min(360px, 44%); height: auto; }
 #card-bodee-bikes .paintball-actions { gap: 12px; }
 #card-bodee-bikes .paintball-play { background: #c9ff72; color: #0c2729; }
@@ -1797,15 +1810,15 @@ a.game-card:not(.game-card--locked):hover {
     padding-top: clamp(170px, 46vw, 200px);
     background: linear-gradient(transparent 100px, #06152d 230px);
   }
-  #card-bodee-bikes .paintball-art {
+  .bikes-art {
+    position: relative;
     width: 100%;
-    height: 265px;
-    top: -15px;
-    object-position: center;
+    mask-image: linear-gradient(black 83%, transparent);
   }
+  .bikes-art img { height: auto; }
   #card-bodee-bikes .paintball-copy {
-    padding-top: 186px;
-    background: linear-gradient(transparent 118px, #082326 222px);
+    padding-top: 0;
+    background: none;
   }
   #bikes-title img { width: min(300px, 95%); }
   #card-bodee-bikes .paintball-actions a { justify-content: center; padding: 0 12px; flex: 1; white-space: nowrap; }
