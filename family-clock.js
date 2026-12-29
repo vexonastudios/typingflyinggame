@@ -36,13 +36,26 @@
     return minutes ? minutes + 'm ' + String(rest).padStart(2, '0') + 's' : rest + 's';
   }
   const endpoint = 'https://www.bodeebooks.com/api/family-game-profile/';
-  async function call(action, id) {
+  async function call(action, id, retry = true) {
     const response = await fetch(endpoint, {
       method: 'POST', mode: 'cors', credentials: 'include', cache: 'no-store', redirect: 'error',
       keepalive: action === 'finish', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, id, playerKey: action === 'start' ? previous : undefined, title: action === 'start' ? title : undefined }),
     });
+    if (response.status === 403) {
+      const {code} = await response.json().catch(() => ({}));
+      if (code === 'check_parent' && retry) {
+        // Clerk refreshes on GET. Retry only a request the gateway already
+        // refused, and never turn an unconfirmed parent into a guest.
+        const refresh = await fetch(endpoint, {method:'GET',credentials:'include',
+          cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)}).catch(() => null);
+        if (refresh?.status === 204) return call(action, id, false);
+      }
+      if (['different_family', 'check_parent', 'choose_player'].includes(code)) {
+        throw Object.assign(new Error('403'), {familyIssue: code});
+      }
+    }
     if (!response.ok) throw new Error(String(response.status));
     return response.json();
   }
@@ -110,11 +123,11 @@
       timer = setTimeout(() => tick(version), Math.min(15000, ms));
       pause(false);
     } catch (e) {
-      if (generation === version) close(e.message === '409' ? 'busy' : e.message === '403' ? 'ended' : 'offline');
+      if (generation === version) close(e.familyIssue ? 'reconnect' : e.message === '409' ? 'busy' : e.message === '403' ? 'ended' : 'offline');
     }
   }
 
-  function render(player, offline, reconnect = false) {
+  function render(player, offline, reconnect = false, issue) {
     const timer = document.getElementById('kid-timer-btn');
     const overlay = document.getElementById('timer-main-overlay');
     if (family.connected) {
@@ -146,7 +159,18 @@
       document.getElementById('familyResults').hidden = true;
       set('familyLink', 'Connect a browser →');
     }
-    if (reconnect) {
+    if (issue) {
+      const different = issue === 'different_family';
+      const confirm = issue === 'check_parent';
+      set('familyTitle', different ? 'This browser is connected to another family' :
+        confirm ? 'Confirm your family account' : 'Choose a player');
+      set('familyHint', different ?
+        'Games are paused. The parent who connected this browser needs to disconnect it before you can choose your child.' :
+        confirm ? 'Open your family account to confirm who’s signed in, then return to Game Hub.' :
+        'Choose a child in your family account to reconnect this browser.');
+      set('familyLink', different ? 'Review connection →' : confirm ? 'Open family account →' : 'Choose a child →');
+    }
+    else if (reconnect) {
       set('familyTitle', 'Ask a parent to reconnect');
       set('familyHint', 'This browser needs a family profile before you can play. Your parent can use a device code or sign in here.');
     }
@@ -171,7 +195,8 @@
         if (version !== generation) return;
         releasing = undefined;
       }
-      const { player, disconnected, revoked } = await call('player').catch(error => {
+      const { player, disconnected, revoked, issue } = await call('player').catch(error => {
+        if (error.familyIssue) return { player: null, revoked: true, issue: error.familyIssue };
         if (error.message === '401') return { player: null, revoked: true };
         throw error;
       });
@@ -195,7 +220,7 @@
       family.profile = player && { name: player.name, id: 'family_' + key, avatar: '🎮' };
       await ready;
       if (generation !== version) return;
-      render(player, false, reconnect);
+      render(player, false, reconnect, issue);
       if (hub && player?.progress) void window.FamilyRecords?.showSummary(key);
       if (hub || !player) return pause(false);
       if (!player.allowed) return close('ended');
@@ -222,6 +247,9 @@
       }
     }
   }
+  window.cookieStore?.addEventListener('change', event => {
+    if ([...event.changed, ...event.deleted].some(cookie => /^__client_uat(?:_|$)/.test(cookie.name))) void verify();
+  });
   if (hub) {
     // A change is a reason to ask the server, never a source of minutes.
     if (window.cookieStore) window.cookieStore.addEventListener('change', changed);

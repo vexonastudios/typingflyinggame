@@ -7,7 +7,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, wait}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, issue, wait}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
   const elements={};
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
@@ -23,10 +23,15 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
     async fetch(url,init) {
       assert.equal(url,'https://www.bodeebooks.com/api/family-game-profile/');
       assert.equal(init.credentials,'include');
+      if (init.method==='GET') {
+        calls.push({action:'refresh'});
+        return new Response(null,{status:204});
+      }
       const body=JSON.parse(init.body);
       calls.push(body);
       if (wait) await wait(body.action);
       if (offline) throw Error('offline');
+      if (issue) return Response.json({code:issue},{status:403});
       if (revoked) return new Response(null,{status:401});
       if (body.action==='player') return Response.json({player:status,disconnected});
       if (busy) return new Response('',{status:409});
@@ -49,6 +54,29 @@ test('each browser game loads the family check before local timer and player sel
   }
   assert.ok(count>=24);
 });
+test('a different household cannot start play, see a name or fall back to guest mode',async()=>{
+  const issue='different_family';
+  const game=fixture({issue});
+  const home=fixture({hub:true,previous:'reconnect',issue});
+  await flush();
+  assert.deepEqual(game.calls,[{action:'player'}]);
+  assert.deepEqual(game.redirects,['/?game=reconnect']);
+  assert.ok(game.root.inert);
+  assert.equal(game.marker(),'reconnect');
+  assert.equal(home.elements.welcomeName.textContent,'Player');
+  assert.match(home.elements.familyTitle.textContent,/another family/);
+  assert.match(home.elements.familyLink.textContent,/Review connection/);
+  assert.ok(home.elements.familyResults.hidden);
+});
+
+test('an unconfirmed parent pauses the game after a single refresh attempt',async()=>{
+  const f=fixture({issue:'check_parent'});
+  await flush();
+  assert.deepEqual(f.calls.map(c=>c.action),['player','refresh','player']);
+  assert.ok(f.root.inert);
+  assert.equal(f.marker(),'reconnect');
+});
+
 test('a managed game waits for its player, renews and finishes the same receipt',async()=>{
   const f=fixture();
   assert.ok(f.root.inert);
