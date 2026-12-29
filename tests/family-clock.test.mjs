@@ -7,14 +7,14 @@ import { setImmediate as flush } from 'node:timers/promises';
 const source = readFileSync('family-clock.js','utf8');
 const key = 'a'.repeat(32);
 const player = {key,name:'Alex',allowed:true,remainingSeconds:60};
-function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, issue, wait}={}) {
+function fixture({hub=false,previous=key, status=player, grant=45, offline=false, busy=false, revoked=false, disconnected=false, issue, wait, demoEligible=false, demoRunning=false}={}) {
   const calls=[], timers=[], events={}, root={style:{}}, redirects=[];
-  const elements={};
+  const elements={offers:[{hidden:true},{hidden:true},{hidden:true}]};
   const location = {pathname:hub?'/':'/connect4',origin:'https://games.bodeebooks.com',
     replace:path=>redirects.push(path),reload:()=>redirects.push('reload')};
   const listen = (name,cb)=>{events[name]=cb;};
   const storage = {getItem:()=>previous,setItem:(_,value)=>{previous=value;},removeItem:()=>{previous='';}};
-  const document={readyState:'complete',documentElement:root,querySelectorAll:()=>[],getElementById:id=>hub?(elements[id]??={remove(){}}):null,addEventListener:listen};
+  const document={readyState:'complete',documentElement:root,querySelectorAll:s=>s==='.demo-offer'?elements.offers:[],getElementById:id=>hub?(elements[id]??={remove(){}}):null,addEventListener:listen};
   vm.runInNewContext(source,{
     location,localStorage:storage,AbortSignal,URLSearchParams,window:{addEventListener:listen,cookieStore:{addEventListener:listen},setInterval(fn){events.poll=fn;}},
     document,
@@ -33,7 +33,7 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
       if (offline) throw Error('offline');
       if (issue) return Response.json({code:issue},{status:403});
       if (revoked) return new Response(null,{status:401});
-      if (body.action==='player') return Response.json({player:status,disconnected});
+      if (body.action==='player') return Response.json({player:status,disconnected,demoEligible,demoRunning});
       if (busy) return new Response('',{status:409});
       return Response.json({id:'receipt',remainingSeconds:grant});
     },
@@ -41,6 +41,18 @@ function fixture({hub=false,previous=key, status=player, grant=45, offline=false
   return {calls,timers,events,root,redirects,document,elements,marker:()=>previous};
 }
 
+test('offers are visible only on eligible, verified guest visits and reflect a running trial',async()=>{
+  const guest={hub:true,previous:'',status:null,demoEligible:true};
+  for (const extra of [{},{demoRunning:true},{demoEligible:false},{offline:true},{issue:'different_family'},{previous:key,status:player}]) {
+    const view=fixture({...guest,...extra});
+    await flush();
+    for(const offer of view.elements.offers){
+      const hidden=extra.demoEligible===false || !!(extra.offline || extra.issue || extra.status);
+      assert.equal(offer.hidden,hidden);
+      if(!hidden)assert.match(offer.textContent,extra.demoRunning?/Continue/:/across all three/);
+    }
+  }
+});
 test('each browser game loads the family check before local timer and player selection',()=>{
   const pages=[...readdirSync('.').filter(name=>name.endsWith('.html')), 'godot-racer/index.html'];
   let count=0;
